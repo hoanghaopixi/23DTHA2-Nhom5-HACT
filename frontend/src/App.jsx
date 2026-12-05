@@ -11,33 +11,35 @@ import AdminProductsPage from './pages/AdminProductsPage';
 import AdminProductEditPage from './pages/AdminProductEditPage';
 import AdminOrdersPage from './pages/AdminOrdersPage';
 import AdminOrderDetailPage from './pages/AdminOrderDetailPage';
+import LoginPage from './pages/LoginPage';
+import RegisterPage from './pages/RegisterPage';
+import AdminLoginPage from './pages/AdminLoginPage';
+import AdminLogoutPage from './pages/AdminLogoutPage';
+import AdminOverviewPage from './pages/AdminOverviewPage';
 
 export default function App() {
   return (
     <StoreProvider>
       <BrowserRouter>
         <Routes>
-          {/* HN5-1098: Thiết kế homepage UI */}
+          {/* Sprint 1 */}
           <Route path="/" element={<HomePage />} />
-
-          {/* HN5-1100: Thiết kế giao diện danh mục */}
           <Route path="/danh-muc" element={<CatalogPage />} />
-
-          {/* HN5-1111: Thiết kế giao diện chi tiết sản phẩm */}
           <Route path="/san-pham/:id" element={<ProductDetailPage />} />
-
-          {/* HN5-1129: Thiết kế giao diện giỏ hàng */}
           <Route path="/gio-hang" element={<CartPage />} />
-
-          {/* HN5-1131: Thiết kế giao diện đơn hàng và chi tiết đơn hàng (Khách hàng & Quản trị) */}
           <Route path="/don-mua" element={<OrdersPage />} />
           <Route path="/don-mua/:maDon" element={<OrderDetailPage />} />
           <Route path="/quan-tri/don-hang" element={<AdminOrdersPage />} />
           <Route path="/quan-tri/don-hang/:maDon" element={<AdminOrderDetailPage />} />
-
-          {/* HN5-1115: Thiết kế giao diện sản phẩm và biến thể */}
           <Route path="/quan-tri/san-pham" element={<AdminProductsPage />} />
           <Route path="/quan-tri/san-pham/:id" element={<AdminProductEditPage />} />
+
+          {/* Sprint 2: HN5-1232 (Auth UI) & HN5-1154 (Admin Layout) */}
+          <Route path="/dang-nhap" element={<LoginPage />} />
+          <Route path="/dang-ky" element={<RegisterPage />} />
+          <Route path="/quan-tri" element={<AdminOverviewPage />} />
+          <Route path="/quan-tri/dang-nhap" element={<AdminLoginPage />} />
+          <Route path="/quan-tri/dang-xuat" element={<AdminLogoutPage />} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
