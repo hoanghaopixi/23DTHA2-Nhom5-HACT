@@ -1,48 +1,75 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
-// HN5-1232: Thiết kế UI Đăng nhập, Đăng ký, Đăng xuất (Figma VH-01 / Đăng nhập quản trị 98:993)
 export default function AdminLoginPage() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('ha.admin@hact.vn');
-  const [password, setPassword] = useState('123456');
-  const [workspaceRole, setWorkspaceRole] = useState('Quản trị viên toàn hệ thống');
+  const { login, logout, isAuthenticated, user } = useAuth();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e) => {
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      if (user.vaitro === 'QUAN_TRI') {
+        navigate('/quan-tri', { replace: true });
+      } else if (user.vaitro === 'NHAN_VIEN') {
+        navigate('/quan-tri/don-hang', { replace: true });
+      }
+    }
+  }, [isAuthenticated, user, navigate]);
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    navigate('/quan-tri');
+    setError('');
+    if (!email.trim() || !password.trim()) {
+      setError('Vui lòng nhập email và mật khẩu.');
+      return;
+    }
+    try {
+      setLoading(true);
+      const res = await login(email, password);
+      const role = res.nguoiDung?.vaitro;
+      if (role === 'KHACH_HANG') {
+        await logout();
+        setError('Tài khoản này không có quyền truy cập trang quản trị.');
+        return;
+      }
+      navigate(role === 'QUAN_TRI' ? '/quan-tri' : '/quan-tri/don-hang', { replace: true });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <div className="admin-login-shell page-zoom-enter">
       <section className="admin-login-brand">
-        <div className="admin-workspace-logo">HACT. WORKSPACE</div>
-        <h1 className="admin-workspace-heading">
-          Hệ thống vận hành &amp; quản trị bán lẻ đa kênh
-        </h1>
+        <div className="admin-workspace-logo">HACT.</div>
+        <h1 className="admin-workspace-heading">Quản lý cửa hàng</h1>
         <div className="admin-workspace-photo">
-          <img src="/images/hero-somi.png" alt="HACT Workspace" />
+          <img src="/images/hero-somi.png" alt="HACT" />
         </div>
-        <p className="admin-workspace-caption">
-          Đồng bộ đơn hàng Website · Cửa hàng · Tồn kho SKU · Trợ lý AI
-        </p>
       </section>
 
       <section className="admin-login-panel">
         <form className="white-card admin-login-card" onSubmit={handleSubmit}>
-          <p className="eyebrow-crimson">CỔNG QUẢN TRỊ NỘI BỘ</p>
-          <h2 style={{ margin: 0, fontSize: '28px', fontWeight: 700 }}>
-            Đăng nhập vận hành
-          </h2>
+          <p className="eyebrow-crimson">QUẢN TRỊ</p>
+          <h2 style={{ margin: 0, fontSize: '28px', fontWeight: 700 }}>Đăng nhập</h2>
+
+          {error && <div className="toast-banner zoom-pop">{error}</div>}
 
           <div className="form-field">
             <label className="form-label" htmlFor="admin-email">
-              Địa chỉ email nhân sự:
+              Email
             </label>
             <input
               id="admin-email"
               type="email"
               className="form-input"
+              placeholder="Nhập email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -50,38 +77,24 @@ export default function AdminLoginPage() {
 
           <div className="form-field">
             <label className="form-label" htmlFor="admin-pass">
-              Mật khẩu hệ thống:
+              Mật khẩu
             </label>
             <input
               id="admin-pass"
               type="password"
               className="form-input"
+              placeholder="Nhập mật khẩu"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
           </div>
 
-          <div className="form-field">
-            <label className="form-label" htmlFor="admin-role">
-              Phân hệ truy cập mặc định:
-            </label>
-            <select
-              id="admin-role"
-              className="form-input"
-              value={workspaceRole}
-              onChange={(e) => setWorkspaceRole(e.target.value)}
-            >
-              <option value="Quản trị viên toàn hệ thống">Quản trị viên toàn hệ thống</option>
-              <option value="Nhân viên vận hành đơn hàng">Nhân viên vận hành đơn hàng</option>
-            </select>
-          </div>
-
           <div className="admin-login-actions">
             <Link to="/" className="btn btn-secondary">
-              ← Về cửa hàng công khai
+              ← Về cửa hàng
             </Link>
-            <button type="submit" className="btn btn-primary">
-              Đăng nhập quản trị
+            <button type="submit" className="btn btn-primary" disabled={loading}>
+              {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
             </button>
           </div>
         </form>
