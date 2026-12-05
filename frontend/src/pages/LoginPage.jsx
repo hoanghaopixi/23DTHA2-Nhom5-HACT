@@ -1,23 +1,57 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Lock, LogIn, Mail, User } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowLeft, KeyRound, Lock, LogIn, Mail, User } from 'lucide-react';
 import StoreLayout from '../components/StoreLayout';
+import { useAuth } from '../context/AuthContext';
 
-// HN5-1232: Thiết kế UI Đăng nhập, Đăng ký, Đăng xuất (Figma TK-01 / Đăng nhập 6:5183)
+// HN5-1150: Trang đăng nhập — điều hướng chuẩn theo vai trò và trang trước đó
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { login, isAuthenticated, user } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const handleSubmit = (e) => {
+  const redirectTarget = location.state?.from;
+
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      if (user.vaitro === 'QUAN_TRI') {
+        navigate('/quan-tri', { replace: true });
+      } else if (user.vaitro === 'NHAN_VIEN') {
+        navigate('/quan-tri/don-hang', { replace: true });
+      } else {
+        navigate(redirectTarget || '/', { replace: true });
+      }
+    }
+  }, [isAuthenticated, user, navigate, redirectTarget]);
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!email.trim() || !password.trim()) {
       setError('Vui lòng nhập đầy đủ địa chỉ email và mật khẩu.');
       return;
     }
-    setError('');
-    navigate('/don-mua');
+    try {
+      setLoading(true);
+      setError('');
+      const res = await login(email, password);
+      const role = res.nguoiDung?.vaitro;
+      if (role === 'QUAN_TRI') {
+        navigate('/quan-tri', { replace: true });
+      } else if (role === 'NHAN_VIEN') {
+        navigate('/quan-tri/don-hang', { replace: true });
+      } else {
+        // Khách hàng đăng nhập xong quay về trang trước đó (hoặc Trang chủ /)
+        navigate(redirectTarget || '/', { replace: true });
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -27,10 +61,10 @@ export default function LoginPage() {
           TÀI KHOẢN
         </p>
         <h1 className="auth-title">Đăng nhập</h1>
-        <p className="auth-subtitle">Đăng nhập để lưu mẫu và xem đơn của bạn.</p>
+        <p className="auth-subtitle">Đăng nhập vào tài khoản HACT của bạn.</p>
 
         <form className="white-card auth-card" onSubmit={handleSubmit}>
-          {error && <div className="toast-banner">{error}</div>}
+          {error && <div className="toast-banner zoom-pop">{error}</div>}
 
           <div className="input-icon-wrap">
             <Mail size={18} className="input-left-icon" />
@@ -54,19 +88,24 @@ export default function LoginPage() {
             />
           </div>
 
-          <button type="submit" className="btn btn-primary btn-full">
+          <button type="submit" className="btn btn-primary btn-full" disabled={loading}>
             <LogIn size={18} />
-            <span>Đăng nhập và lưu mẫu</span>
+            <span>{loading ? 'Đang đăng nhập...' : 'Đăng nhập'}</span>
           </button>
 
-          <Link to="/danh-muc" className="btn btn-secondary btn-full">
-            <ArrowLeft size={18} />
-            <span>Quay lại sản phẩm</span>
+          <Link to="/quen-mat-khau" className="btn btn-secondary btn-full">
+            <KeyRound size={18} />
+            <span>Quên mật khẩu?</span>
           </Link>
 
           <Link to="/dang-ky" className="btn btn-secondary btn-full">
             <User size={18} />
             <span>Tạo tài khoản mới</span>
+          </Link>
+
+          <Link to="/" className="btn btn-secondary btn-full">
+            <ArrowLeft size={18} />
+            <span>Quay lại cửa hàng</span>
           </Link>
         </form>
       </div>
