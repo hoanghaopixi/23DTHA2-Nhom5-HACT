@@ -1523,3 +1523,489 @@ img {
     padding: 28px 16px 48px;
   }
 }
+
+/* ===== Mega Menu (Figma CH-01 / Menu cửa hàng 6:5675) ===== */
+.mega-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  background-color: var(--color-bg);
+  border-bottom: 1px solid var(--color-border);
+  box-shadow: 0 20px 44px rgba(33, 28, 30, 0.12);
+  z-index: 50;
+}
+
+.mega-menu-top {
+  background-color: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  padding: 12px 0;
+}
+
+.mega-menu-top-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.mega-menu-body {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(320px, 1.4fr);
+  gap: 28px;
+  padding-top: 28px;
+  padding-bottom: 32px;
+}
+
+.mega-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mega-col-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-primary);
+}
+
+.mega-col-link {
+  font-size: 14px;
+  color: var(--color-text);
+  transition: color 0.16s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  display: inline-block;
+  transform-origin: left center;
+}
+
+.mega-col-link:hover {
+  color: var(--color-primary);
+  transform: scale(1.03);
+}
+
+.mega-col-all {
+  background: none;
+  border: none;
+  padding: 4px 0 0;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-primary);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: left center;
+}
+
+.mega-col-all:hover {
+  transform: scale(1.04);
+}
+
+.mega-featured-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.mega-featured-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.mega-featured-card strong {
+  font-size: 14px;
+  color: var(--color-text);
+}
+
+.mega-featured-card span {
+  color: var(--color-muted);
+}
+
+.mega-featured-img-wrap {
+  width: 100%;
+  aspect-ratio: 4 / 3.4;
+  border-radius: var(--radius-btn);
+  overflow: hidden;
+  background-color: var(--color-surface);
+}
+
+.mega-featured-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mega-featured-card:hover .mega-featured-img-wrap img {
+  transform: scale(1.08);
+}
+
+/* ===== Global Zoom-In / Zoom-Out Animations ===== */
+@keyframes hactZoomEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes hactZoomPop {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.page-zoom-enter {
+  animation: hactZoomEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.zoom-pop {
+  animation: hactZoomPop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: top right;
+}
+
+.zoom-press {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.zoom-press:hover {
+  transform: scale(1.04);
+}
+
+.zoom-press:active {
+  transform: scale(0.96);
+}
+
+/* Buttons, chips, nav items: zoom-in on hover, zoom-out on press */
+.btn,
+.chip-btn,
+.qty-btn,
+.header-link-btn,
+.header-icon-btn,
+.footer-contact-btn,
+.account-tab,
+.admin-nav-item,
+.account-dropdown-item,
+.mobile-drawer-link {
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.2s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn:hover:not(:disabled),
+.chip-btn:hover:not(:disabled),
+.qty-btn:hover:not(:disabled),
+.footer-contact-btn:hover,
+.account-tab:hover {
+  transform: scale(1.03);
+}
+
+.btn:active:not(:disabled),
+.chip-btn:active:not(:disabled),
+.qty-btn:active:not(:disabled),
+.header-link-btn:active,
+.header-icon-btn:active,
+.footer-contact-btn:active,
+.account-tab:active,
+.admin-nav-item:active:not(.disabled) {
+  transform: scale(0.96);
+}
+
+.header-link-btn:hover,
+.header-icon-btn:hover,
+.admin-nav-item:hover:not(.disabled),
+.account-dropdown-item:hover,
+.mobile-drawer-link:hover {
+  transform: scale(1.03);
+}
+
+.header-link-btn.active {
+  background-color: var(--color-selected);
+  color: var(--color-primary);
+}
+
+/* Cards & Photos: smooth zoom-in on hover */
+.product-card {
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.product-card:hover {
+  transform: scale(1.015);
+}
+
+.product-card:hover .product-card-media img {
+  transform: scale(1.07);
+}
+
+.product-heart-btn:hover,
+.detail-heart-btn:hover {
+  transform: scale(1.1);
+}
+
+.product-heart-btn:active,
+.detail-heart-btn:active {
+  transform: scale(0.92);
+}
+
+.hero-media {
+  overflow: hidden;
+}
+
+.hero-media img {
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hero-grid:hover .hero-media img {
+  transform: scale(1.045);
+}
+
+.detail-main-image img,
+.detail-thumb-btn img,
+.cart-item-thumb,
+.variant-preview-img {
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.detail-main-image:hover img {
+  transform: scale(1.05);
+}
+
+.detail-thumb-btn:hover img,
+.cart-item-thumb:hover,
+.variant-preview-img:hover {
+  transform: scale(1.06);
+}
+
+.kpi-card,
+.surface-card,
+.summary-card,
+.white-card,
+.filter-panel {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease;
+}
+
+.kpi-card:hover {
+  transform: scale(1.025);
+  box-shadow: 0 8px 24px rgba(33, 28, 30, 0.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ===== Sprint 2: Auth UI (HN5-1232) & Admin Overview Layout (HN5-1154) ===== */
+.auth-center-wrap {
+  max-width: 576px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 48px 24px 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.auth-title {
+  font-size: 36px;
+  font-weight: 700;
+  margin: 0;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.auth-subtitle {
+  font-size: 14px;
+  color: var(--color-muted);
+  margin: 0 0 8px 0;
+  text-align: center;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 480px;
+}
+
+.input-icon-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.input-left-icon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-text);
+  pointer-events: none;
+}
+
+.form-input--with-icon {
+  padding-left: 42px;
+}
+
+/* Admin Login Split Screen (VH-01 98:993) */
+.admin-login-shell {
+  display: grid;
+  grid-template-columns: 620px minmax(0, 1fr);
+  min-height: 100vh;
+  background-color: #f7f4f2;
+}
+
+.admin-login-brand {
+  background-color: var(--color-text);
+  color: var(--color-bg);
+  padding: 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.admin-workspace-logo {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.admin-workspace-heading {
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 0;
+}
+
+.admin-workspace-photo {
+  width: 100%;
+  height: 420px;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.admin-workspace-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.admin-workspace-photo:hover img {
+  transform: scale(1.04);
+}
+
+.admin-workspace-caption {
+  font-size: 14px;
+  color: #d9d1d4;
+  margin: 0;
+}
+
+.admin-login-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 32px;
+}
+
+.admin-login-card {
+  width: 100%;
+  max-width: 560px;
+  padding: 36px;
+  gap: 18px;
+}
+
+.admin-login-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.session-info-line {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-muted);
+  line-height: 1.5;
+}
+
+/* Admin Overview (VH-09) */
+.kpi-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.notice-success-bar {
+  background-color: #eef6ef;
+  border: 1px solid #d4e8d6;
+  color: var(--color-text);
+  border-radius: var(--radius-btn);
+  padding: 12px 16px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.channel-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-primary);
+  transition: width 0.35s ease;
+}
+
+@media (max-width: 1024px) {
+  .admin-login-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-login-brand {
+    padding: 32px;
+  }
+
+  .admin-workspace-photo {
+    height: 260px;
+  }
+}
+
+@media (max-width: 640px) {
+  .kpi-grid-3 {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-login-card {
+    padding: 24px;
+  }
+}
+
+

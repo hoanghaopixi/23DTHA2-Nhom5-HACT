@@ -2,15 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Heart,
+  LogIn,
+  LogOut,
   Menu,
   MessageCircle,
   Package,
   Search,
   ShoppingBag,
-  Shirt,
   User,
+  UserPlus,
   X,
-  ClipboardList,
 } from 'lucide-react';
 import { CATEGORIES } from '../data/mockData';
 import { useStore } from '../context/StoreContext';
@@ -27,9 +28,11 @@ export default function StoreLayout({
 }) {
   const { totalCartCount } = useStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [megaMenuOpen, setMegaMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [contactNotice, setContactNotice] = useState(false);
   const accountRef = useRef(null);
+  const headerRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -38,6 +41,9 @@ export default function StoreLayout({
       if (accountRef.current && !accountRef.current.contains(e.target)) {
         setAccountOpen(false);
       }
+      if (headerRef.current && !headerRef.current.contains(e.target)) {
+        setMegaMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
@@ -45,10 +51,12 @@ export default function StoreLayout({
 
   useEffect(() => {
     setAccountOpen(false);
+    setMegaMenuOpen(false);
     setMobileMenuOpen(false);
   }, [location.pathname, location.search]);
 
   const handleCategoryClick = (catId) => {
+    setMegaMenuOpen(false);
     if (onSelectCategory) {
       onSelectCategory(catId);
     } else {
@@ -62,7 +70,7 @@ export default function StoreLayout({
         <div className="announcement-bar">GIAO HÀNG TOÀN QUỐC</div>
       )}
 
-      <header className="store-header">
+      <header className="store-header" ref={headerRef}>
         <div className="container store-header-inner">
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <button
@@ -73,15 +81,22 @@ export default function StoreLayout({
             >
               <Menu size={22} />
             </button>
-            <Link to="/" className="brand-logo">
+            <Link to="/" className="brand-logo zoom-press">
               HACT.
             </Link>
           </div>
 
           <div className="header-actions">
-            <Link to="/danh-muc" className="header-link-btn header-desktop-only">
+            <button
+              type="button"
+              className={`header-link-btn header-desktop-only ${megaMenuOpen ? 'active' : ''}`}
+              onClick={() => {
+                setMegaMenuOpen((prev) => !prev);
+                setAccountOpen(false);
+              }}
+            >
               Sản phẩm
-            </Link>
+            </button>
             <Link to="/danh-muc?timKiem=1" className="header-link-btn header-desktop-only">
               <Search size={18} />
               <span>Tìm kiếm</span>
@@ -90,7 +105,7 @@ export default function StoreLayout({
               to="/danh-muc"
               className="header-icon-btn header-desktop-only"
               aria-label="Sản phẩm yêu thích"
-              title="Danh mục sản phẩm"
+              title="Sản phẩm yêu thích"
             >
               <Heart size={20} />
             </Link>
@@ -99,32 +114,55 @@ export default function StoreLayout({
               <button
                 type="button"
                 className="header-icon-btn"
-                aria-label="Tài khoản và đơn hàng"
-                onClick={() => setAccountOpen((prev) => !prev)}
+                aria-label="Tài khoản của tôi"
+                onClick={() => {
+                  setAccountOpen((prev) => !prev);
+                  setMegaMenuOpen(false);
+                }}
               >
                 <User size={20} />
               </button>
               {accountOpen && (
-                <div className="account-dropdown">
-                  <div className="account-dropdown-label">Khách hàng</div>
+                <div className="account-dropdown zoom-pop">
+                  <div className="account-dropdown-label">Tài khoản</div>
+                  <Link to="/dang-nhap" className="account-dropdown-item">
+                    <LogIn size={16} />
+                    <span>Đăng nhập</span>
+                  </Link>
+                  <Link to="/dang-ky" className="account-dropdown-item">
+                    <UserPlus size={16} />
+                    <span>Đăng ký</span>
+                  </Link>
+                  <div className="account-dropdown-divider" />
                   <Link to="/don-mua" className="account-dropdown-item">
                     <Package size={16} />
                     <span>Đơn mua của tôi</span>
                   </Link>
-                  <Link to="/don-mua/HACT-1024" className="account-dropdown-item">
-                    <ClipboardList size={16} />
-                    <span>Chi tiết đơn HACT-1024</span>
+                  <Link to="/gio-hang" className="account-dropdown-item">
+                    <ShoppingBag size={16} />
+                    <span>Giỏ hàng ({totalCartCount})</span>
+                  </Link>
+                  <Link to="/danh-muc" className="account-dropdown-item">
+                    <Heart size={16} />
+                    <span>Sản phẩm yêu thích</span>
                   </Link>
                   <div className="account-dropdown-divider" />
-                  <div className="account-dropdown-label">Vận hành cửa hàng (Sprint 1)</div>
-                  <Link to="/quan-tri/san-pham" className="account-dropdown-item">
-                    <Shirt size={16} />
-                    <span>Quản lý sản phẩm &amp; biến thể</span>
-                  </Link>
-                  <Link to="/quan-tri/don-hang" className="account-dropdown-item">
-                    <ClipboardList size={16} />
-                    <span>Quản lý đơn hàng đa kênh</span>
-                  </Link>
+                  <button
+                    type="button"
+                    className="account-dropdown-item"
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: 'var(--color-primary)',
+                    }}
+                    onClick={() => {
+                      setAccountOpen(false);
+                      navigate('/dang-nhap');
+                    }}
+                  >
+                    <LogOut size={16} />
+                    <span>Đăng xuất</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -138,7 +176,124 @@ export default function StoreLayout({
           </div>
         </div>
 
-        {showSubnav && (
+        {/* Mega Menu đồng bộ 100% theo Figma CH-01 / Menu cửa hàng (6:5675) */}
+        {megaMenuOpen && (
+          <div className="mega-menu zoom-pop">
+            <div className="mega-menu-top">
+              <div className="container mega-menu-top-inner">
+                <div className="filter-chips">
+                  <button
+                    type="button"
+                    className="chip-btn active"
+                    onClick={() => handleCategoryClick('ao-so-mi')}
+                  >
+                    Áo sơ mi
+                  </button>
+                  <button
+                    type="button"
+                    className="chip-btn"
+                    onClick={() => handleCategoryClick('ao-thun')}
+                  >
+                    Áo thun
+                  </button>
+                  <button
+                    type="button"
+                    className="chip-btn"
+                    onClick={() => handleCategoryClick('quan-cong-so')}
+                  >
+                    Quần
+                  </button>
+                  <button
+                    type="button"
+                    className="chip-btn"
+                    onClick={() => handleCategoryClick('chan-vay')}
+                  >
+                    Váy
+                  </button>
+                </div>
+
+                <div className="filter-chips">
+                  <Link to="/danh-muc" className="chip-btn">
+                    Yêu thích
+                  </Link>
+                  <Link to="/don-mua" className="chip-btn">
+                    Tài khoản
+                  </Link>
+                  <button
+                    type="button"
+                    className="chip-btn"
+                    onClick={() => setMegaMenuOpen(false)}
+                  >
+                    Đóng menu
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="container mega-menu-body">
+              <div className="mega-col">
+                <div className="mega-col-title">ÁO NỮ CÔNG SỞ</div>
+                <Link to="/san-pham/SM01" className="mega-col-link">Áo sơ mi poplin</Link>
+                <Link to="/san-pham/AT01" className="mega-col-link">Áo thun cotton basic</Link>
+                <Link to="/san-pham/SM06" className="mega-col-link">Áo kiểu dáng suông</Link>
+                <button
+                  type="button"
+                  className="mega-col-all"
+                  onClick={() => handleCategoryClick('ao-so-mi')}
+                >
+                  Xem tất cả áo →
+                </button>
+              </div>
+
+              <div className="mega-col">
+                <div className="mega-col-title">QUẦN &amp; CHÂN VÁY</div>
+                <Link to="/san-pham/QU01" className="mega-col-link">Quần ly suông ống rộng</Link>
+                <Link to="/san-pham/VA01" className="mega-col-link">Váy chữ A midi</Link>
+                <Link to="/danh-muc?danhMuc=quan-cong-so" className="mega-col-link">
+                  Set đồ đi làm thanh lịch
+                </Link>
+                <button
+                  type="button"
+                  className="mega-col-all"
+                  onClick={() => handleCategoryClick('quan-cong-so')}
+                >
+                  Xem tất cả quần &amp; váy →
+                </button>
+              </div>
+
+              <div className="mega-col">
+                <div className="mega-col-title">BỘ SƯU TẬP &amp; ƯU ĐÃI</div>
+                <Link to="/danh-muc?danhMuc=ao-so-mi" className="mega-col-link">
+                  Sơ mi cho ngày đi làm
+                </Link>
+                <Link to="/danh-muc" className="mega-col-link">Thiết kế mới tháng 12</Link>
+                <Link to="/gio-hang" className="mega-col-link">Ưu đãi mã HACT50 (-50K)</Link>
+                <Link to="/san-pham/SM01" className="mega-col-all">
+                  Tư vấn size cùng Trợ lý AI
+                </Link>
+              </div>
+
+              <div className="mega-featured-grid">
+                <Link to="/san-pham/SM01" className="mega-featured-card">
+                  <div className="mega-featured-img-wrap">
+                    <img src="/images/ao-somi-poplin-trang.png" alt="Áo sơ mi poplin" />
+                  </div>
+                  <strong>Áo sơ mi poplin</strong>
+                  <span>399.000 ₫ · Trắng / Hồng</span>
+                </Link>
+                <Link to="/san-pham/QU01" className="mega-featured-card">
+                  <div className="mega-featured-img-wrap">
+                    <img src="/images/quan-ly-suong-den.png" alt="Quần ly suông" />
+                  </div>
+                  <strong>Quần ly suông</strong>
+                  <span>549.000 ₫ · Đen công sở</span>
+                </Link>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {showSubnav && !megaMenuOpen && (
           <nav className="subnav-bar" aria-label="Danh mục sản phẩm">
             <div className="container subnav-inner">
               <div className="subnav-links">
@@ -170,16 +325,24 @@ export default function StoreLayout({
         )}
       </header>
 
-      <main style={{ flex: 1 }}>{children}</main>
+      <main className="page-zoom-enter" style={{ flex: 1 }}>
+        {children}
+      </main>
 
       {showFooter && (
         <footer className="store-footer">
           <div className="container store-footer-inner">
-            <Link to="/" className="footer-brand">
+            <Link to="/" className="footer-brand zoom-press">
               HACT.
             </Link>
             <div className="footer-links">
-              Chính sách đổi trả · Giao hàng · Hỗ trợ khách hàng
+              <span>Chính sách đổi trả · Giao hàng · Hỗ trợ khách hàng · </span>
+              <Link
+                to="/quan-tri/dang-nhap"
+                style={{ textDecoration: 'underline', fontWeight: 600 }}
+              >
+                Vận hành cửa hàng
+              </Link>
             </div>
             <button
               type="button"
@@ -192,7 +355,7 @@ export default function StoreLayout({
           </div>
           {contactNotice && (
             <div
-              className="container"
+              className="container zoom-pop"
               style={{
                 paddingBottom: '16px',
                 fontSize: '13px',
@@ -211,7 +374,7 @@ export default function StoreLayout({
           className="mobile-drawer-backdrop"
           onClick={() => setMobileMenuOpen(false)}
         >
-          <div className="mobile-drawer" onClick={(e) => e.stopPropagation()}>
+          <div className="mobile-drawer zoom-pop" onClick={(e) => e.stopPropagation()}>
             <div className="mobile-drawer-header">
               <span className="brand-logo brand-logo--crimson">HACT.</span>
               <button
@@ -249,11 +412,25 @@ export default function StoreLayout({
               </Link>
               <div className="account-dropdown-divider" />
               <Link to="/quan-tri/san-pham" className="mobile-drawer-link">
-                Quản trị: Sản phẩm &amp; Biến thể
+                Vận hành cửa hàng
               </Link>
-              <Link to="/quan-tri/don-hang" className="mobile-drawer-link">
-                Quản trị: Đơn hàng đa kênh
-              </Link>
+              <button
+                type="button"
+                className="mobile-drawer-link"
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  width: '100%',
+                  color: 'var(--color-primary)',
+                }}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  navigate('/');
+                }}
+              >
+                <span>Đăng xuất</span>
+                <LogOut size={16} />
+              </button>
             </div>
           </div>
         </div>
