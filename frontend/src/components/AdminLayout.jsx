@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 
 const ADMIN_MENU_ITEMS = [
-  { key: 'dashboard', label: 'Tổng quan', icon: LayoutGrid, to: null },
+  { key: 'dashboard', label: 'Tổng quan', icon: LayoutGrid, to: '/quan-tri' },
   { key: 'orders', label: 'Đơn hàng', icon: ClipboardList, to: '/quan-tri/don-hang' },
   { key: 'products', label: 'Sản phẩm', icon: Shirt, to: '/quan-tri/san-pham' },
   { key: 'categories', label: 'Danh mục', icon: LayoutGrid, to: null },
@@ -27,7 +27,7 @@ const ADMIN_MENU_ITEMS = [
   { key: 'conversations', label: 'Hội thoại', icon: MessageSquare, to: null },
   { key: 'accounts', label: 'Tài khoản', icon: User, to: null },
   { key: 'chatbot', label: 'Cấu hình chatbot', icon: SlidersHorizontal, to: null },
-  { key: 'logout', label: 'Đăng xuất', icon: LogOut, to: '/' },
+  { key: 'logout', label: 'Đăng xuất', icon: LogOut, to: '/quan-tri/dang-xuat' },
 ];
 
 export default function AdminLayout({
