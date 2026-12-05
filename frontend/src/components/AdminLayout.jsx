@@ -15,37 +15,55 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
+// HN5-1153: Tạo menu quản trị theo vai trò (chỉ hiện các mục người dùng được phép truy cập)
 const ADMIN_MENU_ITEMS = [
-  { key: 'dashboard', label: 'Tổng quan', icon: LayoutGrid, to: '/quan-tri' },
-  { key: 'orders', label: 'Đơn hàng', icon: ClipboardList, to: '/quan-tri/don-hang' },
-  { key: 'products', label: 'Sản phẩm', icon: Shirt, to: '/quan-tri/san-pham' },
-  { key: 'categories', label: 'Danh mục', icon: LayoutGrid, to: null },
-  { key: 'inventory', label: 'Tồn kho', icon: Box, to: null },
-  { key: 'promotions', label: 'Khuyến mãi', icon: Tag, to: null },
-  { key: 'customers', label: 'Khách hàng', icon: Users, to: null },
-  { key: 'conversations', label: 'Hội thoại', icon: MessageSquare, to: null },
-  { key: 'accounts', label: 'Tài khoản', icon: User, to: null },
-  { key: 'chatbot', label: 'Cấu hình chatbot', icon: SlidersHorizontal, to: null },
-  { key: 'logout', label: 'Đăng xuất', icon: LogOut, to: '/quan-tri/dang-xuat' },
+  { key: 'dashboard', label: 'Tổng quan', icon: LayoutGrid, to: '/quan-tri', roles: ['QUAN_TRI'] },
+  { key: 'orders', label: 'Đơn hàng', icon: ClipboardList, to: '/quan-tri/don-hang', roles: ['QUAN_TRI', 'NHAN_VIEN'] },
+  { key: 'products', label: 'Sản phẩm', icon: Shirt, to: '/quan-tri/san-pham', roles: ['QUAN_TRI'] },
+  { key: 'categories', label: 'Danh mục', icon: LayoutGrid, to: '/quan-tri/danh-muc', roles: ['QUAN_TRI'] },
+  { key: 'inventory', label: 'Tồn kho', icon: Box, to: '/quan-tri/ton-kho', roles: ['QUAN_TRI', 'NHAN_VIEN'] },
+  { key: 'promotions', label: 'Khuyến mãi', icon: Tag, to: '/quan-tri/khuyen-mai', roles: ['QUAN_TRI'] },
+  { key: 'customers', label: 'Khách hàng', icon: Users, to: '/quan-tri/khach-hang', roles: ['QUAN_TRI', 'NHAN_VIEN'] },
+  { key: 'conversations', label: 'Hội thoại', icon: MessageSquare, to: '/quan-tri/hoi-thoai', roles: ['QUAN_TRI', 'NHAN_VIEN'] },
+  { key: 'accounts', label: 'Tài khoản', icon: User, to: '/quan-tri/tai-khoan', roles: ['QUAN_TRI'] },
+  { key: 'chatbot', label: 'Cấu hình chatbot', icon: SlidersHorizontal, to: '/quan-tri/cau-hinh-chatbot', roles: ['QUAN_TRI'] },
+  { key: 'logout', label: 'Đăng xuất', icon: LogOut, to: '/quan-tri/dang-xuat', roles: ['QUAN_TRI', 'NHAN_VIEN'] },
 ];
 
 export default function AdminLayout({
   children,
   activeMenu = 'products',
   breadcrumb = 'HACT.  /  Vận hành cửa hàng',
-  roleLabel = 'Quản trị viên',
-  userLabel = 'Hà · Quản trị viên',
+  roleLabel,
+  userLabel,
   staffMode = false,
 }) {
+  const { user } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
 
-  const items = staffMode
-    ? ADMIN_MENU_ITEMS.filter((i) =>
-        ['orders', 'inventory', 'customers', 'conversations', 'logout'].includes(i.key)
-      )
-    : ADMIN_MENU_ITEMS;
+  const effectiveRole =
+    user?.vaitro === 'NHAN_VIEN'
+      ? 'NHAN_VIEN'
+      : user?.vaitro === 'QUAN_TRI'
+      ? 'QUAN_TRI'
+      : staffMode
+      ? 'NHAN_VIEN'
+      : 'QUAN_TRI';
+
+  const displayRole =
+    roleLabel || (effectiveRole === 'NHAN_VIEN' ? 'Nhân viên' : 'Quản trị viên');
+  const displayUser =
+    userLabel ||
+    (user
+      ? `${user.hoten} · ${displayRole}`
+      : effectiveRole === 'NHAN_VIEN'
+      ? 'Linh · Nhân viên'
+      : 'Hà · Quản trị viên');
+
+  const items = ADMIN_MENU_ITEMS.filter((i) => i.roles.includes(effectiveRole));
 
   const renderNavItems = () =>
     items.map((item) => {
@@ -69,7 +87,7 @@ export default function AdminLayout({
           key={item.key}
           type="button"
           className="admin-nav-item disabled"
-          title="Chức năng thuộc Sprint sau"
+          title="Tính năng đang được cập nhật"
           disabled
         >
           <Icon size={18} />
@@ -82,10 +100,10 @@ export default function AdminLayout({
     <div className="admin-shell">
       <aside className="admin-sidebar">
         <div className="admin-sidebar-head">
-          <Link to="/" className="brand-logo brand-logo--crimson">
+          <Link to="/" className="brand-logo brand-logo--crimson zoom-press">
             HACT.
           </Link>
-          <div className="admin-role-sub">{roleLabel}</div>
+          <div className="admin-role-sub">{displayRole}</div>
         </div>
 
         <nav className="admin-nav" aria-label="Menu quản trị">
@@ -114,21 +132,21 @@ export default function AdminLayout({
             <div className="admin-breadcrumb">{breadcrumb}</div>
           </div>
 
-          <div className="admin-user-label">{userLabel}</div>
+          <div className="admin-user-label">{displayUser}</div>
         </header>
 
-        <main className="admin-content" key={location.pathname}>
+        <main className="admin-content page-zoom-enter" key={location.pathname}>
           {children}
         </main>
       </div>
 
       {mobileOpen && (
         <div className="mobile-drawer-backdrop" onClick={() => setMobileOpen(false)}>
-          <div className="mobile-drawer" onClick={(e) => e.stopPropagation()}>
+          <div className="mobile-drawer zoom-pop" onClick={(e) => e.stopPropagation()}>
             <div className="mobile-drawer-header">
               <div>
                 <div className="brand-logo brand-logo--crimson">HACT.</div>
-                <div className="admin-role-sub">{roleLabel}</div>
+                <div className="admin-role-sub">{displayRole}</div>
               </div>
               <button
                 type="button"

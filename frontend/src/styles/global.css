@@ -1646,7 +1646,7 @@ img {
 @keyframes hactZoomEnter {
   from {
     opacity: 0;
-    transform: scale(0.985);
+    transform: scale(0.975);
   }
   to {
     opacity: 1;
@@ -1657,7 +1657,18 @@ img {
 @keyframes hactZoomPop {
   from {
     opacity: 0;
-    transform: scale(0.94);
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes hactCardIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
   }
   to {
     opacity: 1;
@@ -1666,27 +1677,66 @@ img {
 }
 
 .page-zoom-enter {
-  animation: hactZoomEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: hactZoomEnter 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .zoom-pop {
-  animation: hactZoomPop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: hactZoomPop 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
   transform-origin: top right;
 }
 
+.mega-menu.zoom-pop {
+  transform-origin: top center;
+}
+
+.mobile-drawer.zoom-pop {
+  transform-origin: left center;
+}
+
 .zoom-press {
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .zoom-press:hover {
-  transform: scale(1.04);
+  transform: scale(1.05);
 }
 
 .zoom-press:active {
-  transform: scale(0.96);
+  transform: scale(0.95);
 }
 
-/* Buttons, chips, nav items: zoom-in on hover, zoom-out on press */
+/* Entrance zoom-in cho mọi thẻ, bảng và khung nội dung */
+.product-card,
+.kpi-card,
+.white-card,
+.table-card,
+.surface-card,
+.summary-card,
+.filter-panel,
+.empty-state-box,
+.size-guide-card,
+.hero-grid {
+  animation: hactCardIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.product-grid-4 .product-card:nth-child(2),
+.kpi-grid-4 .kpi-card:nth-child(2),
+.kpi-grid-3 .kpi-card:nth-child(2) {
+  animation-delay: 40ms;
+}
+
+.product-grid-4 .product-card:nth-child(3),
+.kpi-grid-4 .kpi-card:nth-child(3),
+.kpi-grid-3 .kpi-card:nth-child(3) {
+  animation-delay: 80ms;
+}
+
+.product-grid-4 .product-card:nth-child(4),
+.kpi-grid-4 .kpi-card:nth-child(4) {
+  animation-delay: 120ms;
+}
+
+/* Buttons, chips, nav items, tabs, radio filters: zoom-in hover & zoom-out press */
 .btn,
 .chip-btn,
 .qty-btn,
@@ -1696,12 +1746,18 @@ img {
 .account-tab,
 .admin-nav-item,
 .account-dropdown-item,
-.mobile-drawer-link {
+.mobile-drawer-link,
+.subnav-link,
+.filter-radio-item,
+.status-pill,
+.form-input,
+.search-input,
+.detail-thumb-btn {
   transition:
-    background-color 0.16s ease,
-    border-color 0.16s ease,
-    color 0.16s ease,
-    box-shadow 0.2s ease,
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.22s ease,
     transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -1709,8 +1765,10 @@ img {
 .chip-btn:hover:not(:disabled),
 .qty-btn:hover:not(:disabled),
 .footer-contact-btn:hover,
-.account-tab:hover {
-  transform: scale(1.03);
+.account-tab:hover,
+.subnav-link:hover,
+.filter-radio-item:hover {
+  transform: scale(1.035);
 }
 
 .btn:active:not(:disabled),
@@ -1720,8 +1778,9 @@ img {
 .header-icon-btn:active,
 .footer-contact-btn:active,
 .account-tab:active,
-.admin-nav-item:active:not(.disabled) {
-  transform: scale(0.96);
+.admin-nav-item:active:not(.disabled),
+.detail-thumb-btn:active {
+  transform: scale(0.95);
 }
 
 .header-link-btn:hover,
@@ -1732,32 +1791,38 @@ img {
   transform: scale(1.03);
 }
 
+.form-input:focus,
+.search-input:focus {
+  transform: scale(1.008);
+  box-shadow: 0 0 0 3px rgba(181, 18, 50, 0.1);
+}
+
 .header-link-btn.active {
   background-color: var(--color-selected);
   color: var(--color-primary);
 }
 
-/* Cards & Photos: smooth zoom-in on hover */
+/* Cards, Table Rows & Photos: smooth zoom-in on hover */
 .product-card {
-  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .product-card:hover {
-  transform: scale(1.015);
+  transform: scale(1.02);
 }
 
 .product-card:hover .product-card-media img {
-  transform: scale(1.07);
+  transform: scale(1.08);
 }
 
 .product-heart-btn:hover,
 .detail-heart-btn:hover {
-  transform: scale(1.1);
+  transform: scale(1.12);
 }
 
 .product-heart-btn:active,
 .detail-heart-btn:active {
-  transform: scale(0.92);
+  transform: scale(0.9);
 }
 
 .hero-media {
@@ -1769,24 +1834,32 @@ img {
 }
 
 .hero-grid:hover .hero-media img {
-  transform: scale(1.045);
+  transform: scale(1.05);
+}
+
+.detail-main-image {
+  overflow: hidden;
 }
 
 .detail-main-image img,
 .detail-thumb-btn img,
 .cart-item-thumb,
 .variant-preview-img {
-  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .detail-main-image:hover img {
+  transform: scale(1.06);
+}
+
+.detail-thumb-btn:hover {
   transform: scale(1.05);
 }
 
 .detail-thumb-btn:hover img,
 .cart-item-thumb:hover,
 .variant-preview-img:hover {
-  transform: scale(1.06);
+  transform: scale(1.07);
 }
 
 .kpi-card,
@@ -1794,12 +1867,22 @@ img {
 .summary-card,
 .white-card,
 .filter-panel {
-  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.26s ease;
 }
 
-.kpi-card:hover {
-  transform: scale(1.025);
-  box-shadow: 0 8px 24px rgba(33, 28, 30, 0.06);
+.kpi-card:hover,
+.surface-card:hover,
+.summary-card:hover {
+  transform: scale(1.015);
+  box-shadow: 0 10px 28px rgba(33, 28, 30, 0.06);
+}
+
+.data-table tbody tr {
+  transition: background-color 0.16s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.data-table tbody tr:hover {
+  background-color: rgba(248, 245, 243, 0.85);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2007,5 +2090,109 @@ img {
     padding: 24px;
   }
 }
+
+/* ===== Floating Live Chat Widget (Trợ lý HACT) ===== */
+.chat-widget {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: 0 20px 48px rgba(33, 28, 30, 0.18);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 90;
+  transform-origin: bottom right;
+}
+
+.chat-widget-header {
+  background-color: var(--color-text);
+  color: var(--color-bg);
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.chat-widget-messages {
+  padding: 14px;
+  height: 290px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background-color: var(--color-surface);
+}
+
+.chat-bubble {
+  max-width: 85%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.chat-bubble--bot {
+  align-self: flex-start;
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+}
+
+.chat-bubble--user {
+  align-self: flex-end;
+  background-color: var(--color-primary);
+  color: var(--color-bg);
+}
+
+.chat-widget-actions {
+  padding: 8px 12px 0;
+  background-color: var(--color-bg);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.chat-widget-form {
+  padding: 10px 12px 12px;
+  display: flex;
+  gap: 8px;
+  background-color: var(--color-bg);
+}
+
+.chat-widget-offline {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ===== Back Arrow Link for Sub-pages ===== */
+.back-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-muted);
+  padding: 6px 10px 6px 0;
+  border-radius: var(--radius-btn);
+  width: fit-content;
+  transition: color 0.16s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.back-nav-link:hover {
+  color: var(--color-primary);
+  transform: translateX(-3px) scale(1.02);
+}
+
+.back-nav-link:active {
+  transform: scale(0.96);
+}
+
+
 
 
