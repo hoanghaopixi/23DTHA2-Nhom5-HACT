@@ -25,10 +25,8 @@ export default function ForgotPasswordPage() {
     try {
       setLoading(true);
       const res = await apiForgotPassword(email);
-      setResetToken(res.maXacMinhDemo || '');
-      setMessage(
-        `${res.message} Mã xác minh: ${res.maXacMinhDemo}`
-      );
+      setResetToken('');
+      setMessage(res.message);
       setStep('reset');
     } catch (err) {
       setError(err.message);
