@@ -10,14 +10,19 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
-// HN5-1139 & HN5-1145: API quản lý tài khoản, khóa/mở khóa và phân quyền (chỉ QUAN_TRI)
+// HN5-1139, HN5-1145 & HN5-1239: API quản lý tài khoản, khóa/mở khóa và kiểm tra vai trò hợp lệ
 @RestController
 @RequestMapping("/api/quan-tri/tai-khoan")
 @Tag(name = "Quản trị tài khoản & Phân quyền (YC01)", description = "Chỉ Quản trị viên (QUAN_TRI) được truy cập")
 public class TaiKhoanAdminController {
+    private static final Pattern EMAIL_PATTERN =
+            Pattern.compile("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
+
     private final NguoiDungRepository nguoiDungRepository;
     private final SessionService sessionService;
 
@@ -50,6 +55,7 @@ public class TaiKhoanAdminController {
         return ResponseEntity.ok(list);
     }
 
+    // HN5-1239: Kiểm tra vai trò và email hợp lệ trước khi lưu, tránh lỗi 500 từ ENUM MySQL
     @PostMapping
     @Operation(summary = "Quản trị viên cấp tài khoản mới và gán vai trò")
     public ResponseEntity<?> createAccount(
@@ -59,12 +65,23 @@ public class TaiKhoanAdminController {
         if (guard != null) return guard;
 
         String hoten = Optional.ofNullable(body.get("hoten")).orElse("").trim();
-        String email = Optional.ofNullable(body.get("email")).orElse("").trim().toLowerCase();
+        String email = Optional.ofNullable(body.get("email")).orElse("").trim().toLowerCase(Locale.ROOT);
         String matkhau = Optional.ofNullable(body.get("matkhau")).orElse("123456");
-        String vaitro = Optional.ofNullable(body.get("vaitro")).orElse("NHAN_VIEN").toUpperCase();
+        String vaitro = Optional.ofNullable(body.get("vaitro")).orElse("NHAN_VIEN").trim().toUpperCase(Locale.ROOT);
 
         if (hoten.isEmpty() || email.isEmpty()) {
             return ResponseEntity.badRequest().body(Map.of("message", "Vui lòng nhập họ tên và email."));
+        }
+        if (!EMAIL_PATTERN.matcher(email).matches()) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Định dạng email không hợp lệ."));
+        }
+        if (matkhau.length() < 6) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Mật khẩu phải có tối thiểu 6 ký tự."));
+        }
+        if (!sessionService.isValidRole(vaitro)) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", "Vai trò không hợp lệ. Chỉ chấp nhận: KHACH_HANG, NHAN_VIEN, QUAN_TRI."
+            ));
         }
         if (nguoiDungRepository.existsByEmailIgnoreCase(email)) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "Email đã tồn tại."));
@@ -80,7 +97,6 @@ public class TaiKhoanAdminController {
     }
 
     // HN5-1139: API khóa và mở khóa tài khoản
-    // [KNOWN JIRA BUG #1 - Sprint 3]: Chưa chặn Quản trị viên tự khóa chính tài khoản đang đăng nhập của mình.
     @PatchMapping("/{id}/trang-thai")
     @Operation(summary = "Khóa hoặc mở khóa tài khoản (chỉ Quản trị viên)")
     public ResponseEntity<?> updateStatus(
@@ -95,7 +111,7 @@ public class TaiKhoanAdminController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Không tìm thấy tài khoản."));
         }
 
-        String nextStatus = Optional.ofNullable(body.get("trangthai")).orElse("").toUpperCase();
+        String nextStatus = Optional.ofNullable(body.get("trangthai")).orElse("").trim().toUpperCase(Locale.ROOT);
         if (!nextStatus.equals("HOAT_DONG") && !nextStatus.equals("BI_KHOA")) {
             return ResponseEntity.badRequest().body(Map.of("message", "Trạng thái phải là HOAT_DONG hoặc BI_KHOA."));
         }
@@ -103,6 +119,10 @@ public class TaiKhoanAdminController {
         NguoiDung target = opt.get();
         target.setTrangthai(nextStatus);
         nguoiDungRepository.save(target);
+
+        if ("BI_KHOA".equals(nextStatus)) {
+            sessionService.revokeAllSessionsForUser(target.getManguoidung());
+        }
 
         return ResponseEntity.ok(Map.of(
                 "message", "Đã cập nhật trạng thái tài khoản thành " + nextStatus,
@@ -124,9 +144,11 @@ public class TaiKhoanAdminController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Không tìm thấy tài khoản."));
         }
 
-        String vaitro = Optional.ofNullable(body.get("vaitro")).orElse("").toUpperCase();
-        if (!List.of("KHACH_HANG", "NHAN_VIEN", "QUAN_TRI").contains(vaitro)) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Vai trò không hợp lệ."));
+        String vaitro = Optional.ofNullable(body.get("vaitro")).orElse("").trim().toUpperCase(Locale.ROOT);
+        if (!sessionService.isValidRole(vaitro)) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", "Vai trò không hợp lệ. Chỉ chấp nhận: KHACH_HANG, NHAN_VIEN, QUAN_TRI."
+            ));
         }
 
         NguoiDung target = opt.get();
