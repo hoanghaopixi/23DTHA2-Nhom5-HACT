@@ -23,8 +23,9 @@ export default function RegisterPage() {
 
   const validate = () => {
     const errs = {};
+    const emailRegex = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
     if (!fullName.trim()) errs.fullName = 'Vui lòng nhập họ tên.';
-    if (!email.trim() || !email.includes('@')) errs.email = 'Địa chỉ email không hợp lệ.';
+    if (!email.trim() || !emailRegex.test(email.trim())) errs.email = 'Địa chỉ email không hợp lệ.';
     if (password.length < 6) errs.password = 'Mật khẩu phải có ít nhất 6 ký tự.';
     if (password !== confirmPassword) errs.confirmPassword = 'Mật khẩu xác nhận chưa khớp.';
     setFieldErrors(errs);
