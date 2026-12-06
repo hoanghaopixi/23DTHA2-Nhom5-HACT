@@ -31,9 +31,14 @@ export default function ProfilePage() {
       setError('Họ tên không được để trống.');
       return;
     }
+    const cleanPhone = sodienthoai.trim();
+    if (cleanPhone && !/^(0|\+84)[0-9]{9,10}$/.test(cleanPhone)) {
+      setError('Số điện thoại không hợp lệ (cần 10-11 chữ số, bắt đầu bằng 0 hoặc +84).');
+      return;
+    }
     try {
       setSaving(true);
-      await saveProfile({ hoten, sodienthoai, diachi });
+      await saveProfile({ hoten: hoten.trim(), sodienthoai: cleanPhone, diachi: diachi.trim() });
       setMessage('Đã lưu thông tin hồ sơ cá nhân thành công.');
     } catch (err) {
       setError(err.message);
