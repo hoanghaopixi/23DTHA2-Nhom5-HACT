@@ -48,7 +48,7 @@ export default function AdminAccountsPage() {
       loadAccounts();
     } else {
       setLoading(false);
-      setError('Vui lòng đăng nhập bằng tài khoản Quản trị viên (ha.admin@hact.vn / 123456) để quản lý tài khoản.');
+      setError('Vui lòng đăng nhập bằng tài khoản Quản trị viên để quản lý tài khoản.');
     }
   }, [isAuthenticated]);
 
@@ -203,6 +203,7 @@ export default function AdminAccountsPage() {
             <tbody>
               {accounts.map((acc) => {
                 const isLocked = acc.trangthai === 'BI_KHOA';
+                const isSelf = user?.manguoidung === acc.manguoidung;
                 return (
                   <tr key={acc.manguoidung}>
                     <td>
@@ -214,6 +215,8 @@ export default function AdminAccountsPage() {
                         className="form-input"
                         style={{ minHeight: '36px', padding: '4px 10px', width: 'auto' }}
                         value={acc.vaitro}
+                        disabled={isSelf}
+                        title={isSelf ? 'Không thể tự thay đổi vai trò của tài khoản đang đăng nhập' : undefined}
                         onChange={(e) => handleChangeRole(acc, e.target.value)}
                       >
                         {Object.entries(ROLE_LABELS).map(([k, v]) => (
@@ -240,6 +243,8 @@ export default function AdminAccountsPage() {
                         <button
                           type="button"
                           className={`btn btn-sm ${isLocked ? 'btn-primary' : 'btn-secondary'}`}
+                          disabled={isSelf}
+                          title={isSelf ? 'Không thể tự khóa tài khoản đang đăng nhập' : undefined}
                           onClick={() => handleToggleLock(acc)}
                         >
                           {isLocked ? 'Mở khóa' : 'Khóa'}
