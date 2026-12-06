@@ -11,12 +11,15 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
-// HN5-1137: Tạo API hồ sơ cá nhân (lấy chủ hồ sơ trực tiếp từ phiên đăng nhập)
+// HN5-1137 & HN5-1242: API hồ sơ cá nhân có kiểm tra hợp lệ họ tên và định dạng số điện thoại
 @RestController
 @RequestMapping("/api/ho-so")
 @Tag(name = "Hồ sơ cá nhân (YC01)", description = "Xem và cập nhật thông tin cá nhân của tài khoản đang đăng nhập")
 public class HoSoController {
+    private static final Pattern PHONE_PATTERN = Pattern.compile("^(0|\\+84)[0-9]{9,10}$");
+
     private final SessionService sessionService;
     private final NguoiDungRepository nguoiDungRepository;
 
@@ -50,14 +53,30 @@ public class HoSoController {
         }
 
         NguoiDung user = userOpt.get();
-        if (body.containsKey("hoten") && !body.get("hoten").trim().isEmpty()) {
-            user.setHoten(body.get("hoten").trim());
+
+        if (body.containsKey("hoten")) {
+            String hoten = Optional.ofNullable(body.get("hoten")).orElse("").trim();
+            if (hoten.isEmpty()) {
+                return ResponseEntity.badRequest().body(Map.of(
+                        "message", "Họ tên không được để trống."
+                ));
+            }
+            user.setHoten(hoten);
         }
+
         if (body.containsKey("sodienthoai")) {
-            user.setSodienthoai(body.get("sodienthoai").trim());
+            String sodienthoai = Optional.ofNullable(body.get("sodienthoai")).orElse("").trim();
+            if (!sodienthoai.isEmpty() && !PHONE_PATTERN.matcher(sodienthoai).matches()) {
+                return ResponseEntity.badRequest().body(Map.of(
+                        "message", "Số điện thoại không hợp lệ (cần 10-11 chữ số, bắt đầu bằng 0 hoặc +84)."
+                ));
+            }
+            user.setSodienthoai(sodienthoai.isEmpty() ? null : sodienthoai);
         }
+
         if (body.containsKey("diachi")) {
-            user.setDiachi(body.get("diachi").trim());
+            String diachi = Optional.ofNullable(body.get("diachi")).orElse("").trim();
+            user.setDiachi(diachi.isEmpty() ? null : diachi);
         }
 
         NguoiDung saved = nguoiDungRepository.save(user);
