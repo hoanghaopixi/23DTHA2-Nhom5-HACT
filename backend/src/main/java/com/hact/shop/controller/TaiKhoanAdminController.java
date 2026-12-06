@@ -96,7 +96,7 @@ public class TaiKhoanAdminController {
         return ResponseEntity.status(HttpStatus.CREATED).body(nguoiDungRepository.save(u));
     }
 
-    // HN5-1139: API khóa và mở khóa tài khoản
+    // HN5-1139 & HN5-1240: API khóa và mở khóa tài khoản (chặn tự khóa chính mình)
     @PatchMapping("/{id}/trang-thai")
     @Operation(summary = "Khóa hoặc mở khóa tài khoản (chỉ Quản trị viên)")
     public ResponseEntity<?> updateStatus(
@@ -105,6 +105,8 @@ public class TaiKhoanAdminController {
             @RequestBody Map<String, String> body) {
         ResponseEntity<?> guard = requireAdmin(authHeader);
         if (guard != null) return guard;
+
+        NguoiDung currentAdmin = sessionService.resolveUser(authHeader).orElseThrow();
 
         Optional<NguoiDung> opt = nguoiDungRepository.findById(id);
         if (opt.isEmpty()) {
@@ -117,6 +119,12 @@ public class TaiKhoanAdminController {
         }
 
         NguoiDung target = opt.get();
+        if (target.getManguoidung().equals(currentAdmin.getManguoidung()) && "BI_KHOA".equals(nextStatus)) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", "Không thể tự khóa tài khoản đang đăng nhập."
+            ));
+        }
+
         target.setTrangthai(nextStatus);
         nguoiDungRepository.save(target);
 
@@ -130,6 +138,7 @@ public class TaiKhoanAdminController {
         ));
     }
 
+    // HN5-1145, HN5-1239 & HN5-1241: Cập nhật vai trò (chặn tự hạ vai trò chính mình)
     @PatchMapping("/{id}/vai-tro")
     @Operation(summary = "Cập nhật vai trò người dùng (KHACH_HANG, NHAN_VIEN, QUAN_TRI)")
     public ResponseEntity<?> updateRole(
@@ -138,6 +147,8 @@ public class TaiKhoanAdminController {
             @RequestBody Map<String, String> body) {
         ResponseEntity<?> guard = requireAdmin(authHeader);
         if (guard != null) return guard;
+
+        NguoiDung currentAdmin = sessionService.resolveUser(authHeader).orElseThrow();
 
         Optional<NguoiDung> opt = nguoiDungRepository.findById(id);
         if (opt.isEmpty()) {
@@ -152,6 +163,12 @@ public class TaiKhoanAdminController {
         }
 
         NguoiDung target = opt.get();
+        if (target.getManguoidung().equals(currentAdmin.getManguoidung()) && !"QUAN_TRI".equals(vaitro)) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", "Không thể tự hạ vai trò của chính tài khoản đang đăng nhập."
+            ));
+        }
+
         target.setVaitro(vaitro);
         nguoiDungRepository.save(target);
         return ResponseEntity.ok(Map.of("message", "Đã cập nhật vai trò.", "nguoiDung", target));
