@@ -4,18 +4,17 @@ import { ChevronRight, Search, SlidersHorizontal } from 'lucide-react';
 import StoreLayout from '../components/StoreLayout';
 import ProductCard from '../components/ProductCard';
 import {
-  CATEGORIES,
   FILTER_COLORS,
   FILTER_SIZES,
   PRICE_RANGES,
-} from '../data/mockData';
+} from '../utils/format';
 import { useStore } from '../context/StoreContext';
 
 const PAGE_SIZE = 10;
 
 // HN5-1100: Thiết kế giao diện danh mục (Figma CH-02 / Tìm kiếm & Lọc sản phẩm)
 export default function CatalogPage() {
-  const { products } = useStore();
+  const { categories, products } = useStore();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const initialCat = searchParams.get('danhMuc') || 'all';
@@ -44,13 +43,13 @@ export default function CatalogPage() {
 
   const categoryCounts = useMemo(() => {
     const counts = { all: products.length };
-    CATEGORIES.forEach((c) => {
+    categories.forEach((c) => {
       if (c.id !== 'all') {
         counts[c.id] = products.filter((p) => p.categoryId === c.id).length;
       }
     });
     return counts;
-  }, [products]);
+  }, [categories, products]);
 
   const filteredProducts = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -84,7 +83,7 @@ export default function CatalogPage() {
   );
 
   const activeCategoryObj =
-    CATEGORIES.find((c) => c.id === appliedFilters.category) || CATEGORIES[0];
+    categories.find((c) => c.id === appliedFilters.category) || categories[0];
 
   const handleApplyFilters = () => {
     setAppliedFilters({
@@ -169,7 +168,7 @@ export default function CatalogPage() {
             <div className="filter-group">
               <div className="filter-group-label">Danh mục:</div>
               <div className="filter-radio-list">
-                {CATEGORIES.map((cat) => {
+                {categories.map((cat) => {
                   const active = selectedCategory === cat.id;
                   return (
                     <button

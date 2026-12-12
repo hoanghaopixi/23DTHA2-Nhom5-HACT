@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Heart } from 'lucide-react';
-import { formatVND } from '../data/mockData';
+import { formatVND } from '../utils/format';
 import { useStore } from '../context/StoreContext';
 
 export default function ProductCard({ product }) {

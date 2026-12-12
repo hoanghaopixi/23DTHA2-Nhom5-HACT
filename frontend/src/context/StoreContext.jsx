@@ -1,62 +1,143 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { INITIAL_CART_ITEMS, INITIAL_ORDERS, INITIAL_PRODUCTS } from '../data/mockData';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
+  apiGetFavorites,
+  apiToggleFavorite,
+  fetchCategories,
   fetchHealth,
   fetchOrders,
   fetchProducts,
   mapApiOrderToUi,
   mapApiProductToUi,
 } from '../services/api';
+import { useAuth } from './AuthContext';
 
 const StoreContext = createContext(null);
 
-export function StoreProvider({ children }) {
-  const [products, setProducts] = useState(INITIAL_PRODUCTS);
-  const [cartItems, setCartItems] = useState(INITIAL_CART_ITEMS);
-  const [favorites, setFavorites] = useState([]);
-  const [orders, setOrders] = useState(INITIAL_ORDERS);
-  const [apiStatus, setApiStatus] = useState('Đang kiểm tra kết nối REST API...');
+const CART_STORAGE_KEY = 'hact_cart_items';
+const FAV_STORAGE_KEY = 'hact_favorites';
 
-  // HN5-1162: Tự động tải dữ liệu thật từ Spring Boot REST API + MySQL QLDACNTT
+function loadSavedArray(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function StoreProvider({ children }) {
+  const { isAuthenticated } = useAuth();
+  const [categories, setCategories] = useState([
+    { id: 'all', name: 'Tất cả danh mục', navName: 'Tất cả sản phẩm', count: 0 },
+  ]);
+  const [rawCategories, setRawCategories] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [cartItems, setCartItems] = useState(() => loadSavedArray(CART_STORAGE_KEY));
+  const [favorites, setFavorites] = useState(() => loadSavedArray(FAV_STORAGE_KEY));
+  const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [apiError, setApiError] = useState('');
+  const [apiStatus, setApiStatus] = useState('');
+  const [chatOpen, setChatOpen] = useState(false);
+
   useEffect(() => {
-    let active = true;
-    async function loadFromBackend() {
-      try {
-        const [health, apiProducts, apiOrders] = await Promise.all([
-          fetchHealth(),
-          fetchProducts(),
-          fetchOrders(),
-        ]);
-        if (!active) return;
-        if (Array.isArray(apiProducts) && apiProducts.length > 0) {
-          setProducts(apiProducts.map(mapApiProductToUi));
-        }
-        if (Array.isArray(apiOrders) && apiOrders.length > 0) {
-          setOrders(apiOrders.map(mapApiOrderToUi));
-        }
-        setApiStatus(
-          `REST API đã kết nối MySQL ${health.database} (${health.tongSanPham} sản phẩm)`
-        );
-      } catch {
-        if (!active) return;
-        setApiStatus('Chế độ dữ liệu mẫu cục bộ (chưa bật Backend :8081)');
-      }
+    try {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartItems));
+    } catch {
+      // ignore
     }
-    loadFromBackend();
-    return () => {
-      active = false;
-    };
+  }, [cartItems]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(FAV_STORAGE_KEY, JSON.stringify(favorites));
+    } catch {
+      // ignore
+    }
+  }, [favorites]);
+
+  const refreshStoreData = useCallback(async () => {
+    setLoading(true);
+    setApiError('');
+    try {
+      const [health, apiCategories, apiProducts, apiOrders] = await Promise.all([
+        fetchHealth(),
+        fetchCategories(),
+        fetchProducts(),
+        fetchOrders(),
+      ]);
+
+      const mappedProducts = Array.isArray(apiProducts)
+        ? apiProducts.map(mapApiProductToUi)
+        : [];
+      const mappedOrders = Array.isArray(apiOrders)
+        ? apiOrders.map(mapApiOrderToUi)
+        : [];
+      const mappedCategories = [
+        {
+          id: 'all',
+          name: 'Tất cả danh mục',
+          navName: 'Tất cả sản phẩm',
+          count: mappedProducts.length,
+        },
+        ...(Array.isArray(apiCategories)
+          ? apiCategories.map((dm) => ({
+              id: dm.duongdan,
+              dbId: dm.madanhmuc,
+              name: dm.tendanhmuc,
+              navName: dm.tendanhmuc,
+              mota: dm.mota || '',
+              trangthai: dm.trangthai || 'HOAT_DONG',
+              count: mappedProducts.filter((p) => p.categoryId === dm.duongdan).length,
+            }))
+          : []),
+      ];
+
+      setRawCategories(Array.isArray(apiCategories) ? apiCategories : []);
+      setCategories(mappedCategories);
+      setProducts(mappedProducts);
+      setOrders(mappedOrders);
+      setApiStatus(`${health.database} (${health.tongSanPham} sản phẩm)`);
+    } catch {
+      setApiError(
+        'Không thể kết nối Backend REST API (http://localhost:8081). Vui lòng khởi chạy Spring Boot.'
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    refreshStoreData();
+  }, [refreshStoreData]);
+
+  // Đồng bộ danh sách yêu thích từ MySQL khi đăng nhập
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    apiGetFavorites()
+      .then((list) => {
+        if (Array.isArray(list)) setFavorites(list);
+      })
+      .catch(() => {});
+  }, [isAuthenticated]);
 
   const totalCartCount = useMemo(
     () => cartItems.reduce((sum, item) => sum + item.quantity, 0),
     [cartItems]
   );
 
-  const toggleFavorite = (productId) => {
+  const toggleFavorite = async (productId) => {
     setFavorites((prev) =>
       prev.includes(productId) ? prev.filter((id) => id !== productId) : [...prev, productId]
     );
+    if (isAuthenticated) {
+      try {
+        await apiToggleFavorite(productId);
+      } catch {
+        // ignore network mismatch
+      }
+    }
   };
 
   const addToCart = (product, variant, quantity = 1) => {
@@ -100,29 +181,27 @@ export function StoreProvider({ children }) {
     setCartItems((prev) => prev.filter((item) => item.sku !== sku));
   };
 
-  const updateProduct = (updatedProduct) => {
-    setProducts((prev) =>
-      prev.map((p) => (p.id === updatedProduct.id ? updatedProduct : p))
-    );
-  };
-
-  const deleteProduct = (productId) => {
-    setProducts((prev) => prev.filter((p) => p.id !== productId));
-  };
+  const clearCart = () => setCartItems([]);
 
   const value = {
+    categories,
+    rawCategories,
     products,
     cartItems,
     totalCartCount,
     favorites,
     orders,
+    loading,
+    apiError,
     apiStatus,
+    chatOpen,
+    setChatOpen,
+    refreshStoreData,
     toggleFavorite,
     addToCart,
     updateCartQty,
     removeCartItem,
-    updateProduct,
-    deleteProduct,
+    clearCart,
   };
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
