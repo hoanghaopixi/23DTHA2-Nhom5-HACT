@@ -5,13 +5,22 @@ import StoreLayout from '../components/StoreLayout';
 import ProductCard from '../components/ProductCard';
 import { useStore } from '../context/StoreContext';
 
-// HN5-1098: Thiết kế homepage UI (Figma CH-01 / Trang chủ)
+// HN5-1098 & HN5-1099: Trang chủ cửa hàng HACT với 12 sản phẩm nổi bật đa dạng ảnh
+const FEATURED_SHOWCASE_IDS = [
+  'SM01', 'AT01', 'QU01', 'VA01',
+  'SM02', 'AT02', 'QU02', 'VA02',
+  'SM03', 'AT03', 'QU03', 'VA03',
+];
+
 export default function HomePage() {
   const { products } = useStore();
-  const featuredProducts = products.filter((p) => p.featured).slice(0, 4);
+  const featuredProducts = [
+    ...FEATURED_SHOWCASE_IDS.map((id) => products.find((p) => p.id === id)).filter(Boolean),
+    ...products.filter((p) => !FEATURED_SHOWCASE_IDS.includes(p.id)),
+  ].slice(0, 12);
 
   return (
-    <StoreLayout showAnnouncement showSubnav subnavMode="home" activeCategory="all">
+    <StoreLayout showAnnouncement showSubnav subnavMode="home" activeCategory="">
       <section className="hero-section">
         <div className="container">
           <div className="hero-grid">
@@ -42,7 +51,24 @@ export default function HomePage() {
 
       <section className="home-section">
         <div className="container">
-          <h2 className="section-heading">Sản phẩm nổi bật</h2>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '16px',
+              marginBottom: '20px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <h2 className="section-heading" style={{ margin: 0 }}>
+              Sản phẩm nổi bật
+            </h2>
+            <Link to="/danh-muc" className="btn btn-secondary btn-sm">
+              <span>Xem tất cả ({products.length})</span>
+              <ArrowRight size={16} />
+            </Link>
+          </div>
           <div className="product-grid-4">
             {featuredProducts.map((product) => (
               <ProductCard key={product.id} product={product} />

@@ -13,8 +13,9 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { CATEGORIES } from '../data/mockData';
 import { useStore } from '../context/StoreContext';
+import { useAuth } from '../context/AuthContext';
+import ChatWidget from './ChatWidget';
 
 export default function StoreLayout({
   children,
@@ -26,7 +27,8 @@ export default function StoreLayout({
   showFooter = true,
   showCartCount = false,
 }) {
-  const { totalCartCount } = useStore();
+  const { categories, totalCartCount, favorites, setChatOpen } = useStore();
+  const { user, isAuthenticated, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [megaMenuOpen, setMegaMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -102,12 +104,13 @@ export default function StoreLayout({
               <span>Tìm kiếm</span>
             </Link>
             <Link
-              to="/danh-muc"
+              to="/yeu-thich"
               className="header-icon-btn header-desktop-only"
               aria-label="Sản phẩm yêu thích"
               title="Sản phẩm yêu thích"
             >
               <Heart size={20} />
+              {favorites.length > 0 && <span>{favorites.length}</span>}
             </Link>
 
             <div className="account-menu-wrap" ref={accountRef}>
@@ -124,45 +127,73 @@ export default function StoreLayout({
               </button>
               {accountOpen && (
                 <div className="account-dropdown zoom-pop">
-                  <div className="account-dropdown-label">Tài khoản</div>
-                  <Link to="/dang-nhap" className="account-dropdown-item">
-                    <LogIn size={16} />
-                    <span>Đăng nhập</span>
-                  </Link>
-                  <Link to="/dang-ky" className="account-dropdown-item">
-                    <UserPlus size={16} />
-                    <span>Đăng ký</span>
-                  </Link>
-                  <div className="account-dropdown-divider" />
-                  <Link to="/don-mua" className="account-dropdown-item">
-                    <Package size={16} />
-                    <span>Đơn mua của tôi</span>
-                  </Link>
-                  <Link to="/gio-hang" className="account-dropdown-item">
-                    <ShoppingBag size={16} />
-                    <span>Giỏ hàng ({totalCartCount})</span>
-                  </Link>
-                  <Link to="/danh-muc" className="account-dropdown-item">
-                    <Heart size={16} />
-                    <span>Sản phẩm yêu thích</span>
-                  </Link>
-                  <div className="account-dropdown-divider" />
-                  <button
-                    type="button"
-                    className="account-dropdown-item"
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: 'var(--color-primary)',
-                    }}
-                    onClick={() => {
-                      setAccountOpen(false);
-                      navigate('/dang-nhap');
-                    }}
-                  >
-                    <LogOut size={16} />
-                    <span>Đăng xuất</span>
-                  </button>
+                  <div className="account-dropdown-label">
+                    {isAuthenticated ? user?.hoten : 'Tài khoản'}
+                  </div>
+                  {isAuthenticated ? (
+                    <>
+                      <Link to="/ho-so" className="account-dropdown-item">
+                        <User size={16} />
+                        <span>Hồ sơ cá nhân</span>
+                      </Link>
+                      {(user?.vaitro === 'QUAN_TRI' || user?.vaitro === 'NHAN_VIEN') && (
+                        <Link
+                          to={user.vaitro === 'QUAN_TRI' ? '/quan-tri' : '/quan-tri/don-hang'}
+                          className="account-dropdown-item"
+                        >
+                          <Package size={16} />
+                          <span>Vào trang quản trị</span>
+                        </Link>
+                      )}
+                      <div className="account-dropdown-divider" />
+                      <Link to="/don-mua" className="account-dropdown-item">
+                        <Package size={16} />
+                        <span>Đơn mua của tôi</span>
+                      </Link>
+                      <Link to="/gio-hang" className="account-dropdown-item">
+                        <ShoppingBag size={16} />
+                        <span>Giỏ hàng ({totalCartCount})</span>
+                      </Link>
+                      <Link to="/yeu-thich" className="account-dropdown-item">
+                        <Heart size={16} />
+                        <span>Sản phẩm yêu thích ({favorites.length})</span>
+                      </Link>
+                      <div className="account-dropdown-divider" />
+                      <button
+                        type="button"
+                        className="account-dropdown-item"
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: 'var(--color-primary)',
+                        }}
+                        onClick={async () => {
+                          setAccountOpen(false);
+                          await logout();
+                          navigate('/');
+                        }}
+                      >
+                        <LogOut size={16} />
+                        <span>Đăng xuất</span>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <Link to="/dang-nhap" className="account-dropdown-item">
+                        <LogIn size={16} />
+                        <span>Đăng nhập</span>
+                      </Link>
+                      <Link to="/dang-ky" className="account-dropdown-item">
+                        <UserPlus size={16} />
+                        <span>Đăng ký</span>
+                      </Link>
+                      <div className="account-dropdown-divider" />
+                      <Link to="/gio-hang" className="account-dropdown-item">
+                        <ShoppingBag size={16} />
+                        <span>Giỏ hàng ({totalCartCount})</span>
+                      </Link>
+                    </>
+                  )}
                 </div>
               )}
             </div>
@@ -213,11 +244,11 @@ export default function StoreLayout({
                 </div>
 
                 <div className="filter-chips">
-                  <Link to="/danh-muc" className="chip-btn">
+                  <Link to="/yeu-thich" className="chip-btn">
                     Yêu thích
                   </Link>
-                  <Link to="/don-mua" className="chip-btn">
-                    Tài khoản
+                  <Link to={isAuthenticated ? '/ho-so' : '/dang-nhap'} className="chip-btn">
+                    {isAuthenticated ? 'Hồ sơ' : 'Đăng nhập'}
                   </Link>
                   <button
                     type="button"
@@ -269,7 +300,7 @@ export default function StoreLayout({
                 <Link to="/danh-muc" className="mega-col-link">Thiết kế mới tháng 12</Link>
                 <Link to="/gio-hang" className="mega-col-link">Ưu đãi mã HACT50 (-50K)</Link>
                 <Link to="/san-pham/SM01" className="mega-col-all">
-                  Tư vấn size cùng Trợ lý AI
+                  Hướng dẫn chọn size
                 </Link>
               </div>
 
@@ -297,7 +328,7 @@ export default function StoreLayout({
           <nav className="subnav-bar" aria-label="Danh mục sản phẩm">
             <div className="container subnav-inner">
               <div className="subnav-links">
-                {CATEGORIES.map((cat) => (
+                {categories.map((cat) => (
                   <button
                     key={cat.id}
                     type="button"
@@ -308,11 +339,6 @@ export default function StoreLayout({
                     {cat.navName}
                   </button>
                 ))}
-                {subnavMode === 'home' && (
-                  <Link to="/danh-muc" className="subnav-link">
-                    Bộ sưu tập mới
-                  </Link>
-                )}
               </div>
 
               {subnavMode === 'home' ? (
@@ -347,27 +373,16 @@ export default function StoreLayout({
             <button
               type="button"
               className="footer-contact-btn"
-              onClick={() => setContactNotice((v) => !v)}
+              onClick={() => setChatOpen(true)}
             >
               <MessageCircle size={18} />
               <span>Liên hệ HACT</span>
             </button>
           </div>
-          {contactNotice && (
-            <div
-              className="container zoom-pop"
-              style={{
-                paddingBottom: '16px',
-                fontSize: '13px',
-                color: 'rgba(255,255,255,0.8)',
-                textAlign: 'right',
-              }}
-            >
-              Hotline HACT: 0989 491 137 · Chatbot AI sẽ được tích hợp ở Sprint 6.
-            </div>
-          )}
         </footer>
       )}
+
+      <ChatWidget />
 
       {mobileMenuOpen && (
         <div
@@ -394,7 +409,7 @@ export default function StoreLayout({
               <Link to="/danh-muc" className="mobile-drawer-link">
                 Tất cả sản phẩm
               </Link>
-              {CATEGORIES.filter((c) => c.id !== 'all').map((cat) => (
+              {categories.filter((c) => c.id !== 'all').map((cat) => (
                 <Link
                   key={cat.id}
                   to={`/danh-muc?danhMuc=${cat.id}`}
@@ -407,30 +422,56 @@ export default function StoreLayout({
               <Link to="/gio-hang" className="mobile-drawer-link">
                 Giỏ hàng ({totalCartCount})
               </Link>
-              <Link to="/don-mua" className="mobile-drawer-link">
-                Đơn mua của tôi
-              </Link>
-              <div className="account-dropdown-divider" />
-              <Link to="/quan-tri/san-pham" className="mobile-drawer-link">
-                Vận hành cửa hàng
-              </Link>
-              <button
-                type="button"
-                className="mobile-drawer-link"
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  width: '100%',
-                  color: 'var(--color-primary)',
-                }}
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  navigate('/');
-                }}
-              >
-                <span>Đăng xuất</span>
-                <LogOut size={16} />
-              </button>
+              {isAuthenticated ? (
+                <>
+                  <Link to="/ho-so" className="mobile-drawer-link">
+                    Hồ sơ cá nhân ({user?.hoten})
+                  </Link>
+                  <Link to="/don-mua" className="mobile-drawer-link">
+                    Đơn mua của tôi
+                  </Link>
+                  {(user?.vaitro === 'QUAN_TRI' || user?.vaitro === 'NHAN_VIEN') && (
+                    <Link
+                      to={user.vaitro === 'QUAN_TRI' ? '/quan-tri' : '/quan-tri/don-hang'}
+                      className="mobile-drawer-link"
+                    >
+                      Vào trang quản trị
+                    </Link>
+                  )}
+                  <div className="account-dropdown-divider" />
+                  <button
+                    type="button"
+                    className="mobile-drawer-link"
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      width: '100%',
+                      color: 'var(--color-primary)',
+                    }}
+                    onClick={async () => {
+                      setMobileMenuOpen(false);
+                      await logout();
+                      navigate('/');
+                    }}
+                  >
+                    <span>Đăng xuất</span>
+                    <LogOut size={16} />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link to="/dang-nhap" className="mobile-drawer-link">
+                    Đăng nhập
+                  </Link>
+                  <Link to="/dang-ky" className="mobile-drawer-link">
+                    Đăng ký tài khoản
+                  </Link>
+                  <div className="account-dropdown-divider" />
+                  <Link to="/quan-tri/dang-nhap" className="mobile-drawer-link">
+                    Cổng vận hành cửa hàng
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         </div>
