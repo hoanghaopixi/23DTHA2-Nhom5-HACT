@@ -1,52 +1,68 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Heart, MessageCircle, Minus, Plus, Ruler, ShoppingBag } from 'lucide-react';
+import { ArrowLeft, Heart, MessageCircle, Minus, Plus, Ruler, ShoppingBag } from 'lucide-react';
 import StoreLayout from '../components/StoreLayout';
-import { formatVND } from '../data/mockData';
+import { formatVND } from '../utils/format';
 import { useStore } from '../context/StoreContext';
 
 // HN5-1111: Thiết kế giao diện chi tiết sản phẩm (Figma CH-03 / Chi tiết sản phẩm)
 export default function ProductDetailPage() {
   const { id } = useParams();
-  const { products, favorites, toggleFavorite, addToCart } = useStore();
+  const { products, loading, favorites, toggleFavorite, addToCart, setChatOpen } = useStore();
   const sizeGuideRef = useRef(null);
 
   const product = useMemo(
-    () => products.find((p) => p.id === id) || products[0],
+    () => products.find((p) => p.id === id) || products[0] || null,
     [products, id]
   );
 
   const colors = useMemo(
-    () => [...new Set(product.variants.map((v) => v.color))],
+    () => (product ? [...new Set(product.variants.map((v) => v.color))] : []),
     [product]
   );
 
-  const [selectedColor, setSelectedColor] = useState(colors[0]);
-  const [selectedSize, setSelectedSize] = useState(product.variants[0]?.size || 'M');
+  const [selectedColor, setSelectedColor] = useState('');
+  const [selectedSize, setSelectedSize] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [addedBanner, setAddedBanner] = useState('');
   const [assistantNotice, setAssistantNotice] = useState(false);
 
   useEffect(() => {
+    if (!product) return;
     const firstVariant = product.variants[0];
     setSelectedColor(firstVariant?.color || '');
     setSelectedSize(firstVariant?.size || '');
     setQuantity(1);
     setAddedBanner('');
-  }, [product.id]);
+  }, [product?.id]);
 
   const sizesForColor = useMemo(
-    () => product.variants.filter((v) => v.color === selectedColor),
+    () => (product ? product.variants.filter((v) => v.color === selectedColor) : []),
     [product, selectedColor]
   );
 
   const currentVariant = useMemo(() => {
+    if (!product) return null;
     return (
       sizesForColor.find((v) => v.size === selectedSize) ||
       sizesForColor[0] ||
-      product.variants[0]
+      product.variants[0] ||
+      null
     );
   }, [sizesForColor, selectedSize, product]);
+
+  if (!product) {
+    return (
+      <StoreLayout showAnnouncement showSubnav={false}>
+        <div className="container" style={{ paddingTop: '48px' }}>
+          <div className="empty-state-box">
+            <h2 style={{ margin: 0 }}>{loading ? 'Đang tải sản phẩm từ MySQL...' : 'Không tìm thấy sản phẩm'}</h2>
+            <Link to="/danh-muc" className="btn btn-primary">Xem danh mục sản phẩm</Link>
+          </div>
+        </div>
+      </StoreLayout>
+    );
+  }
 
   const isOutOfStock = !currentVariant || currentVariant.stock <= 0;
   const isFav = favorites.includes(product.id);
@@ -72,7 +88,13 @@ export default function ProductDetailPage() {
   return (
     <StoreLayout showAnnouncement showSubnav={false}>
       <div className="container">
-        <nav className="breadcrumb" aria-label="Đường dẫn">
+        <div style={{ paddingTop: '18px' }}>
+          <Link to="/danh-muc" className="back-nav-link">
+            <ArrowLeft size={16} />
+            <span>Quay lại danh mục</span>
+          </Link>
+        </div>
+        <nav className="breadcrumb" style={{ paddingTop: '8px' }} aria-label="Đường dẫn">
           <Link to="/">Cửa hàng</Link>
           <span>/</span>
           <Link to={`/danh-muc?danhMuc=${product.categoryId}`}>{product.categoryName}</Link>
@@ -227,20 +249,11 @@ export default function ProductDetailPage() {
             <button
               type="button"
               className="btn btn-secondary btn-full"
-              onClick={() => setAssistantNotice((v) => !v)}
+              onClick={() => setChatOpen(true)}
             >
               <MessageCircle size={18} />
               <span>Trợ lý HACT</span>
             </button>
-
-            {assistantNotice && (
-              <div className="size-guide-card">
-                <p className="size-guide-title">Trợ lý tư vấn HACT AI</p>
-                <p className="size-guide-text">
-                  Chức năng tích hợp Chatbot AI Gemini sẽ được triển khai ở Sprint 6 (hiện đang ở giao diện Sprint 1).
-                </p>
-              </div>
-            )}
 
             <p className="detail-sku">Mã SKU: {currentVariant?.sku}</p>
 
