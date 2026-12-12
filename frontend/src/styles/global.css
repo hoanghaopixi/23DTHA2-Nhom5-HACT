@@ -619,9 +619,19 @@ img {
 
 .catalog-body {
   display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   align-items: start;
+}
+
+.catalog-body--with-filter {
+  grid-template-columns: 248px minmax(0, 1fr);
+}
+
+@media (max-width: 960px) {
+  .catalog-body--with-filter {
+    grid-template-columns: 1fr;
+  }
 }
 
 .filter-panel {
@@ -1885,15 +1895,6 @@ img {
   background-color: rgba(248, 245, 243, 0.85);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
-}
-
 /* ===== Sprint 2: Auth UI (HN5-1232) & Admin Overview Layout (HN5-1154) ===== */
 .auth-center-wrap {
   max-width: 576px;
@@ -2191,6 +2192,164 @@ img {
 
 .back-nav-link:active {
   transform: scale(0.96);
+}
+
+/* ===== Global Smooth Zoom In / Zoom Out Motion System ===== */
+@keyframes hactRouteZoomIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.985) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes hactZoomInPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes hactZoomOutSoft {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+/* Cố định thanh topbar & sidebar, không bao giờ zoom theo nội dung trang */
+.store-header,
+.announcement-bar,
+.admin-topbar,
+.admin-sidebar {
+  animation: none !important;
+  transform: none !important;
+}
+
+.admin-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+}
+
+.route-zoom-stage {
+  animation: hactRouteZoomIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.page-zoom-enter {
+  animation: hactRouteZoomIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.zoom-pop {
+  animation: hactZoomInPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.zoom-out {
+  animation: hactZoomOutSoft 0.22s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+/* Smooth zoom hover/press across buttons, links, chips, pills, icon buttons */
+.btn,
+.header-icon-btn,
+.header-link-btn,
+.subnav-tab,
+.chip-btn,
+.size-btn,
+.color-swatch-btn,
+.account-tab,
+.admin-nav-item,
+.zoom-press {
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease;
+}
+
+.btn:hover:not(:disabled),
+.header-icon-btn:hover:not(:disabled),
+.chip-btn:hover:not(:disabled),
+.size-btn:hover:not(:disabled),
+.account-tab:hover,
+.admin-nav-item:hover {
+  transform: scale(1.025);
+}
+
+.btn:active:not(:disabled),
+.header-icon-btn:active:not(:disabled),
+.header-link-btn:active:not(:disabled),
+.chip-btn:active:not(:disabled),
+.size-btn:active:not(:disabled),
+.account-tab:active,
+.admin-nav-item:active,
+.zoom-press:active {
+  transform: scale(0.96);
+}
+
+/* Smooth zoom in/out for cards, media, banners, and table rows */
+.product-card,
+.white-card,
+.table-card,
+.kpi-card,
+.order-card {
+  transition:
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.22s ease;
+}
+
+.product-card:hover,
+.kpi-card:hover,
+.order-card:hover {
+  transform: translateY(-3px) scale(1.015);
+  box-shadow: 0 12px 28px rgba(33, 28, 30, 0.08);
+}
+
+.product-card:active {
+  transform: scale(0.985);
+}
+
+.product-card-img-wrap img,
+.pdp-main-image img,
+.hero-image-card img,
+.cart-item-thumb img {
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.product-card:hover .product-card-img-wrap img,
+.pdp-main-image:hover img,
+.hero-image-card:hover img {
+  transform: scale(1.05);
+}
+
+.data-table tbody tr {
+  transition: background-color 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.data-table tbody tr:hover {
+  background-color: rgba(247, 244, 242, 0.72);
+}
+
+.account-dropdown,
+.mega-menu-panel,
+.mobile-drawer-panel,
+.toast-banner,
+.notice-success-bar {
+  animation: hactZoomInPop 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 

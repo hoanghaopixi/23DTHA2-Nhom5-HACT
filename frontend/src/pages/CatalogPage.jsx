@@ -10,7 +10,7 @@ import {
 } from '../utils/format';
 import { useStore } from '../context/StoreContext';
 
-const PAGE_SIZE = 10;
+const ALL_PRODUCTS_PAGE_SIZE = 20;
 
 // HN5-1100: Thiết kế giao diện danh mục (Figma CH-02 / Tìm kiếm & Lọc sản phẩm)
 export default function CatalogPage() {
@@ -31,7 +31,7 @@ export default function CatalogPage() {
     color: '',
     size: '',
   });
-  const [showMobileFilters, setShowMobileFilters] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const [page, setPage] = useState(1);
 
   useEffect(() => {
@@ -75,12 +75,21 @@ export default function CatalogPage() {
     });
   }, [products, searchTerm, appliedFilters]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
+  const effectivePageSize =
+    appliedFilters.category === 'all'
+      ? ALL_PRODUCTS_PAGE_SIZE
+      : Math.max(1, filteredProducts.length);
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / effectivePageSize));
   const currentPage = Math.min(page, totalPages);
   const paginatedProducts = filteredProducts.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE
+    (currentPage - 1) * effectivePageSize,
+    currentPage * effectivePageSize
   );
+
+  const activeFilterCount =
+    (appliedFilters.price !== 'all' ? 1 : 0) +
+    (appliedFilters.color ? 1 : 0) +
+    (appliedFilters.size ? 1 : 0);
 
   const activeCategoryObj =
     categories.find((c) => c.id === appliedFilters.category) || categories[0];
@@ -92,8 +101,13 @@ export default function CatalogPage() {
       color: selectedColor,
       size: selectedSize,
     });
+    if (selectedCategory === 'all') {
+      setSearchParams({});
+    } else {
+      setSearchParams({ danhMuc: selectedCategory });
+    }
     setPage(1);
-    setShowMobileFilters(false);
+    setShowFilters(false);
   };
 
   const handleResetFilters = () => {
@@ -151,18 +165,17 @@ export default function CatalogPage() {
 
           <button
             type="button"
-            className="btn btn-secondary"
-            onClick={() => setShowMobileFilters((v) => !v)}
+            className={`btn ${showFilters || activeFilterCount > 0 ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setShowFilters((v) => !v)}
           >
             <SlidersHorizontal size={18} />
-            <span>Bộ lọc</span>
+            <span>{activeFilterCount > 0 ? `Bộ lọc (${activeFilterCount})` : 'Bộ lọc'}</span>
           </button>
         </div>
 
-        <div className="catalog-body">
-          <aside
-            className={`filter-panel ${showMobileFilters ? '' : 'filter-panel--desktop-hidden'}`}
-          >
+        <div className={`catalog-body ${showFilters ? 'catalog-body--with-filter' : ''}`}>
+          {showFilters && (
+            <aside className="filter-panel zoom-pop">
             <h2 className="filter-panel-title">Bộ lọc sản phẩm</h2>
 
             <div className="filter-group">
@@ -263,7 +276,8 @@ export default function CatalogPage() {
                 Áp dụng
               </button>
             </div>
-          </aside>
+            </aside>
+          )}
 
           <div>
             {paginatedProducts.length === 0 ? (
@@ -290,27 +304,29 @@ export default function CatalogPage() {
                   ))}
                 </div>
 
-                <div className="pagination-row">
-                  {currentPage > 1 && (
+                {totalPages > 1 && (
+                  <div className="pagination-row">
+                    {currentPage > 1 && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      >
+                        ‹ Trang trước
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      onClick={() => setPage((p) => (p < totalPages ? p + 1 : 1))}
                     >
-                      ‹ Trang trước
+                      <span>
+                        Trang {currentPage} / {totalPages}
+                      </span>
+                      <ChevronRight size={16} />
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => setPage((p) => (p < totalPages ? p + 1 : 1))}
-                  >
-                    <span>
-                      Trang {currentPage} / {totalPages}
-                    </span>
-                    <ChevronRight size={16} />
-                  </button>
-                </div>
+                  </div>
+                )}
               </>
             )}
           </div>

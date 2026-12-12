@@ -1,49 +1,166 @@
-import React from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
 import { StoreProvider } from './context/StoreContext';
+import { RequireAuth } from './components/ProtectedRoute';
 import HomePage from './pages/HomePage';
 import CatalogPage from './pages/CatalogPage';
 import ProductDetailPage from './pages/ProductDetailPage';
+import FavoritesPage from './pages/FavoritesPage';
 import CartPage from './pages/CartPage';
 import OrdersPage from './pages/OrdersPage';
 import OrderDetailPage from './pages/OrderDetailPage';
-import AdminProductsPage from './pages/AdminProductsPage';
-import AdminProductEditPage from './pages/AdminProductEditPage';
-import AdminOrdersPage from './pages/AdminOrdersPage';
-import AdminOrderDetailPage from './pages/AdminOrderDetailPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import ProfilePage from './pages/ProfilePage';
 import AdminLoginPage from './pages/AdminLoginPage';
 import AdminLogoutPage from './pages/AdminLogoutPage';
 import AdminOverviewPage from './pages/AdminOverviewPage';
+import AdminProductsPage from './pages/AdminProductsPage';
+import AdminProductEditPage from './pages/AdminProductEditPage';
+import AdminCategoriesPage from './pages/AdminCategoriesPage';
+import AdminInventoryPage from './pages/AdminInventoryPage';
+import AdminAccountsPage from './pages/AdminAccountsPage';
+import AdminOrdersPage from './pages/AdminOrdersPage';
+import AdminOrderDetailPage from './pages/AdminOrderDetailPage';
+
+function ScrollToTop() {
+  const { pathname, search } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [pathname, search]);
+  return null;
+}
+
+// HN5-1243 & HN5-1244: Đủ route cho toàn bộ trang Sprint 1-4 (giữ cố định top bar, chỉ nội dung <main> zoom)
+function AnimatedRoutes() {
+  return (
+    <Routes>
+        {/* Khu vực khách hàng */}
+        <Route path="/" element={<HomePage />} />
+        <Route path="/danh-muc" element={<CatalogPage />} />
+        <Route path="/san-pham/:id" element={<ProductDetailPage />} />
+        <Route path="/yeu-thich" element={<FavoritesPage />} />
+        <Route path="/gio-hang" element={<CartPage />} />
+        <Route path="/dang-nhap" element={<LoginPage />} />
+        <Route path="/dang-ky" element={<RegisterPage />} />
+        <Route path="/quen-mat-khau" element={<ForgotPasswordPage />} />
+
+        <Route
+          path="/ho-so"
+          element={
+            <RequireAuth loginPath="/dang-nhap">
+              <ProfilePage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/don-mua"
+          element={
+            <RequireAuth loginPath="/dang-nhap">
+              <OrdersPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/don-mua/:maDon"
+          element={
+            <RequireAuth loginPath="/dang-nhap">
+              <OrderDetailPage />
+            </RequireAuth>
+          }
+        />
+
+        {/* Cổng vận hành quản trị — phân quyền theo vai trò */}
+        <Route path="/quan-tri/dang-nhap" element={<AdminLoginPage />} />
+        <Route
+          path="/quan-tri"
+          element={
+            <RequireAuth allowedRoles={['QUAN_TRI']} loginPath="/quan-tri/dang-nhap">
+              <AdminOverviewPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/quan-tri/don-hang"
+          element={
+            <RequireAuth allowedRoles={['QUAN_TRI', 'NHAN_VIEN']} loginPath="/quan-tri/dang-nhap">
+              <AdminOrdersPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/quan-tri/don-hang/:maDon"
+          element={
+            <RequireAuth allowedRoles={['QUAN_TRI', 'NHAN_VIEN']} loginPath="/quan-tri/dang-nhap">
+              <AdminOrderDetailPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/quan-tri/san-pham"
+          element={
+            <RequireAuth allowedRoles={['QUAN_TRI']} loginPath="/quan-tri/dang-nhap">
+              <AdminProductsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/quan-tri/san-pham/:id"
+          element={
+            <RequireAuth allowedRoles={['QUAN_TRI']} loginPath="/quan-tri/dang-nhap">
+              <AdminProductEditPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/quan-tri/danh-muc"
+          element={
+            <RequireAuth allowedRoles={['QUAN_TRI']} loginPath="/quan-tri/dang-nhap">
+              <AdminCategoriesPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/quan-tri/ton-kho"
+          element={
+            <RequireAuth allowedRoles={['QUAN_TRI', 'NHAN_VIEN']} loginPath="/quan-tri/dang-nhap">
+              <AdminInventoryPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/quan-tri/tai-khoan"
+          element={
+            <RequireAuth allowedRoles={['QUAN_TRI']} loginPath="/quan-tri/dang-nhap">
+              <AdminAccountsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/quan-tri/dang-xuat"
+          element={
+            <RequireAuth allowedRoles={['QUAN_TRI', 'NHAN_VIEN']} loginPath="/quan-tri/dang-nhap">
+              <AdminLogoutPage />
+            </RequireAuth>
+          }
+        />
+
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+  );
+}
 
 export default function App() {
   return (
-    <StoreProvider>
-      <BrowserRouter>
-        <Routes>
-          {/* Sprint 1 */}
-          <Route path="/" element={<HomePage />} />
-          <Route path="/danh-muc" element={<CatalogPage />} />
-          <Route path="/san-pham/:id" element={<ProductDetailPage />} />
-          <Route path="/gio-hang" element={<CartPage />} />
-          <Route path="/don-mua" element={<OrdersPage />} />
-          <Route path="/don-mua/:maDon" element={<OrderDetailPage />} />
-          <Route path="/quan-tri/don-hang" element={<AdminOrdersPage />} />
-          <Route path="/quan-tri/don-hang/:maDon" element={<AdminOrderDetailPage />} />
-          <Route path="/quan-tri/san-pham" element={<AdminProductsPage />} />
-          <Route path="/quan-tri/san-pham/:id" element={<AdminProductEditPage />} />
-
-          {/* Sprint 2: HN5-1232 (Auth UI) & HN5-1154 (Admin Layout) */}
-          <Route path="/dang-nhap" element={<LoginPage />} />
-          <Route path="/dang-ky" element={<RegisterPage />} />
-          <Route path="/quan-tri" element={<AdminOverviewPage />} />
-          <Route path="/quan-tri/dang-nhap" element={<AdminLoginPage />} />
-          <Route path="/quan-tri/dang-xuat" element={<AdminLogoutPage />} />
-
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
-    </StoreProvider>
+    <AuthProvider>
+      <StoreProvider>
+        <BrowserRouter>
+          <ScrollToTop />
+          <AnimatedRoutes />
+        </BrowserRouter>
+      </StoreProvider>
+    </AuthProvider>
   );
 }
