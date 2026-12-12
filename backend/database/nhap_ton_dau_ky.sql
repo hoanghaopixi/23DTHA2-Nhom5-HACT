@@ -21,11 +21,11 @@ SET trangthai = CASE
 END
 WHERE trangthai <> 'NGUNG_BAN';
 
--- 2. Ghi nhan lich su nhap ton dau ky cho cac SKU chua co ban ghi NHAP_TON_DAU_KY
+-- 2. Ghi nhan lich su nhap ton dau ky cho cac SKU chua co ban ghi NHAP_DAU_KY
 INSERT INTO lichsutonkho (mabienthe, loai, soluongthaydoi, tontruoc, tonsau, nguoilam, ghichu)
 SELECT
     bt.mabienthe,
-    'NHAP_TON_DAU_KY',
+    'NHAP_DAU_KY',
     bt.soluongton,
     0,
     bt.soluongton,
@@ -36,7 +36,7 @@ WHERE NOT EXISTS (
     SELECT 1
     FROM lichsutonkho ls
     WHERE ls.mabienthe = bt.mabienthe
-      AND ls.loai = 'NHAP_TON_DAU_KY'
+      AND ls.loai = 'NHAP_DAU_KY'
 );
 
 -- 3. Kiem tra ket qua tong hop ton dau ky va canh bao
