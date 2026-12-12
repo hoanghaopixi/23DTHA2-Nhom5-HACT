@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
-import { CATEGORIES, formatVND } from '../data/mockData';
+import { formatVND } from '../utils/format';
+import { apiAdminDeleteProduct, apiAdminUpdateProduct } from '../services/api';
 import { useStore } from '../context/StoreContext';
 
 const PREVIEW_IMAGES = [
@@ -12,62 +14,94 @@ const PREVIEW_IMAGES = [
   '/images/vay-chu-a-den.png',
 ];
 
-// HN5-1115: Thiết kế giao diện sản phẩm và biến thể (Figma VH-05 / Sửa mẫu và biến thể)
 export default function AdminProductEditPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { products, updateProduct, deleteProduct } = useStore();
+  const { products, rawCategories, loading, refreshStoreData } = useStore();
 
   const sourceProduct = useMemo(
-    () => products.find((p) => p.id === id) || products[0],
+    () => products.find((p) => p.id === id) || products[0] || null,
     [products, id]
   );
 
-  const [name, setName] = useState(sourceProduct.name);
-  const [categoryName, setCategoryName] = useState(sourceProduct.categoryName);
-  const [status, setStatus] = useState(sourceProduct.status);
-  const [material, setMaterial] = useState(sourceProduct.material);
-  const [variants, setVariants] = useState(sourceProduct.variants);
-
-  // Mặc định chọn biến thể cuối (SM01-HO-M cho SM01) giống Figma 6:7139
-  const [selectedSku, setSelectedSku] = useState(
-    sourceProduct.variants[sourceProduct.variants.length - 1]?.sku || ''
-  );
+  const [name, setName] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [status, setStatus] = useState('Đang bán');
+  const [material, setMaterial] = useState('');
+  const [variants, setVariants] = useState([]);
+  const [selectedSku, setSelectedSku] = useState('');
   const [editingSku, setEditingSku] = useState(null);
   const [editPrice, setEditPrice] = useState('');
+  const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
+    if (!sourceProduct) return;
     setName(sourceProduct.name);
-    setCategoryName(sourceProduct.categoryName);
+    const dm = rawCategories.find((c) => c.tendanhmuc === sourceProduct.categoryName);
+    setCategoryId(dm ? String(dm.madanhmuc) : '1');
     setStatus(sourceProduct.status);
     setMaterial(sourceProduct.material);
     setVariants(sourceProduct.variants);
     setSelectedSku(sourceProduct.variants[sourceProduct.variants.length - 1]?.sku || '');
     setEditingSku(null);
     setErrorMsg('');
-  }, [sourceProduct]);
+  }, [sourceProduct, rawCategories]);
+
+  if (!sourceProduct) {
+    return (
+      <AdminLayout activeMenu="products" breadcrumb="HACT.  /  Vận hành cửa hàng">
+        <div className="empty-state-box">
+          <h2 style={{ margin: 0 }}>
+            {loading ? 'Đang tải dữ liệu sản phẩm...' : 'Không tìm thấy sản phẩm'}
+          </h2>
+          <Link to="/quan-tri/san-pham" className="btn btn-primary">
+            Quay lại danh sách
+          </Link>
+        </div>
+      </AdminLayout>
+    );
+  }
 
   const activeVariant =
     variants.find((v) => v.sku === selectedSku) || variants[0] || null;
 
-  const handleSave = () => {
-    const hasInvalidPrice = variants.some((v) => Number(v.price) < 0 || Number.isNaN(Number(v.price)));
+  const handleSave = async () => {
+    const hasInvalidPrice = variants.some(
+      (v) => Number(v.price) < 0 || Number.isNaN(Number(v.price))
+    );
     if (hasInvalidPrice) {
       setErrorMsg('Không chấp nhận giá bán âm.');
       return;
     }
-    const catObj = CATEGORIES.find((c) => c.name === categoryName);
-    updateProduct({
-      ...sourceProduct,
-      name,
-      categoryName,
-      categoryId: catObj ? catObj.id : sourceProduct.categoryId,
-      status,
-      material,
-      variants,
-    });
-    navigate(`/san-pham/${sourceProduct.id}`);
+    try {
+      setSaving(true);
+      setErrorMsg('');
+      await apiAdminUpdateProduct(sourceProduct.id, {
+        tensanpham: name,
+        madanhmuc: Number(categoryId),
+        trangthai: status,
+        chatlieu: material,
+        variants,
+      });
+      await refreshStoreData();
+      navigate(`/san-pham/${sourceProduct.id}`);
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!window.confirm(`Xác nhận xóa hoặc ngừng bán mẫu "${name}"?`)) return;
+    try {
+      await apiAdminDeleteProduct(sourceProduct.id);
+      await refreshStoreData();
+      navigate('/quan-tri/san-pham');
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
   };
 
   const handleCyclePreviewImage = () => {
@@ -112,45 +146,33 @@ export default function AdminProductEditPage() {
   };
 
   return (
-    <AdminLayout
-      activeMenu="products"
-      breadcrumb="HACT.  /  Vận hành cửa hàng"
-      roleLabel="Quản trị viên"
-      userLabel="Hà · Quản trị viên"
-    >
+    <AdminLayout activeMenu="products" breadcrumb="HACT.  /  Vận hành cửa hàng">
+      <Link to="/quan-tri/san-pham" className="back-nav-link">
+        <ArrowLeft size={16} />
+        <span>Quay lại quản lý sản phẩm</span>
+      </Link>
       <div className="admin-page-header">
         <h1 className="admin-page-title">Sửa mẫu và biến thể</h1>
 
         <div className="admin-header-actions">
-          <button
-            type="button"
-            className="btn btn-soft-danger"
-            onClick={() => {
-              if (window.confirm(`Xác nhận xóa mẫu "${name}"?`)) {
-                deleteProduct(sourceProduct.id);
-                navigate('/quan-tri/san-pham');
-              }
-            }}
-          >
+          <button type="button" className="btn btn-soft-danger" onClick={handleDelete}>
             Xóa sản phẩm
           </button>
           <Link to="/quan-tri/san-pham" className="btn btn-secondary">
             Hủy
           </Link>
-          <button type="button" className="btn btn-primary" onClick={handleSave}>
-            Lưu và xem phía cửa hàng
+          <button type="button" className="btn btn-primary" onClick={handleSave} disabled={saving}>
+            {saving ? 'Đang lưu...' : 'Lưu và xem phía cửa hàng'}
           </button>
         </div>
       </div>
 
-      {errorMsg && <div className="toast-banner">{errorMsg}</div>}
+      {errorMsg && <div className="toast-banner zoom-pop">{errorMsg}</div>}
 
       <div className="admin-edit-grid">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
           <section className="white-card">
-            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700 }}>
-              Thông tin cơ bản
-            </h2>
+            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700 }}>Thông tin cơ bản</h2>
 
             <div className="form-grid-2">
               <div className="form-field">
@@ -172,12 +194,12 @@ export default function AdminProductEditPage() {
                 <select
                   id="prod-cat"
                   className="form-input"
-                  value={categoryName}
-                  onChange={(e) => setCategoryName(e.target.value)}
+                  value={categoryId}
+                  onChange={(e) => setCategoryId(e.target.value)}
                 >
-                  {CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
-                    <option key={c.id} value={c.name}>
-                      {c.name}
+                  {rawCategories.map((c) => (
+                    <option key={c.madanhmuc} value={c.madanhmuc}>
+                      {c.tendanhmuc}
                     </option>
                   ))}
                 </select>
@@ -326,11 +348,6 @@ export default function AdminProductEditPage() {
               </button>
             </>
           )}
-
-          <p style={{ margin: 0, fontSize: '13px', color: 'var(--color-muted)', lineHeight: 1.55 }}>
-            Không lưu SKU hoặc màu-size trùng; không chấp nhận giá âm. Mẫu đã có trong đơn chỉ có
-            thể ngừng bán.
-          </p>
         </aside>
       </div>
     </AdminLayout>
