@@ -105,7 +105,9 @@ public class QuanTriTonKhoController {
         ));
     }
 
+    // HN5-1256: Khóa dòng SKU trong transaction để các lần điều chỉnh đồng thời không ghi đè nhau
     @PatchMapping("/{mabienthe}")
+    @Transactional
     public ResponseEntity<?> adjustStock(
             @RequestHeader(value = "Authorization", required = false) String auth,
             @PathVariable Long mabienthe,
@@ -115,7 +117,7 @@ public class QuanTriTonKhoController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "Không có quyền điều chỉnh tồn kho."));
         }
 
-        Optional<BienTheSanPham> opt = bienTheRepository.findById(mabienthe);
+        Optional<BienTheSanPham> opt = bienTheRepository.findByIdForUpdate(mabienthe);
         if (opt.isEmpty()) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Không tìm thấy SKU."));
 
         int delta = Integer.parseInt(String.valueOf(body.getOrDefault("thayDoi", "0")).trim());
@@ -132,7 +134,10 @@ public class QuanTriTonKhoController {
         }
 
         bt.setSoluongton(after);
-        bt.setTrangthai(after > 0 ? "DANG_BAN" : "HET_HANG");
+        // HN5-1257: Biến thể Ngừng bán giữ nguyên trạng thái khi điều chỉnh tồn
+        if (!"NGUNG_BAN".equalsIgnoreCase(bt.getTrangthai())) {
+            bt.setTrangthai(after > 0 ? "DANG_BAN" : "HET_HANG");
+        }
         bienTheRepository.save(bt);
 
         LichSuTonKho ls = new LichSuTonKho();

@@ -1,5 +1,9 @@
 package com.hact.shop.service;
 
+import com.hact.shop.exception.GlobalExceptionHandler;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.slf4j.LoggerFactory;
+import org.slf4j.Logger;
 import com.hact.shop.dto.DongNhapDonCsvDto;
 import com.hact.shop.entity.BienTheSanPham;
 import com.hact.shop.entity.ChiTietDonHang;
@@ -7,7 +11,6 @@ import com.hact.shop.entity.DonHang;
 import com.hact.shop.entity.NguoiDung;
 import com.hact.shop.exception.NghiepVuException;
 import com.hact.shop.repository.BienTheSanPhamRepository;
-import com.hact.shop.repository.DonHangRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -19,10 +22,11 @@ import java.util.*;
 // HN5-1076: Nhập đơn hàng đa kênh theo lô từ tệp Excel / CSV (Partial Import từng dòng độc lập & trừ tồn kho tức thời)
 @Service
 public class NhapDonHangCsvService {
+    private static final Logger log = LoggerFactory.getLogger(NhapDonHangCsvService.class);
+
     private final BoDocTepDonHangCsvService boDocCsvService;
     private final ChongTrungDonNgoaiService chongTrungService;
     private final BienTheSanPhamRepository bienTheRepository;
-    private final DonHangRepository donHangRepository;
     private final MaDonHangService maDonHangService;
     private final TonKhoDonHangCoordinator tonKhoCoordinator;
     private final SessionService sessionService;
@@ -32,7 +36,6 @@ public class NhapDonHangCsvService {
             BoDocTepDonHangCsvService boDocCsvService,
             ChongTrungDonNgoaiService chongTrungService,
             BienTheSanPhamRepository bienTheRepository,
-            DonHangRepository donHangRepository,
             MaDonHangService maDonHangService,
             TonKhoDonHangCoordinator tonKhoCoordinator,
             SessionService sessionService,
@@ -40,7 +43,6 @@ public class NhapDonHangCsvService {
         this.boDocCsvService = boDocCsvService;
         this.chongTrungService = chongTrungService;
         this.bienTheRepository = bienTheRepository;
-        this.donHangRepository = donHangRepository;
         this.maDonHangService = maDonHangService;
         this.tonKhoCoordinator = tonKhoCoordinator;
         this.sessionService = sessionService;
@@ -139,7 +141,6 @@ public class NhapDonHangCsvService {
                 }
 
                 DonHang dh = new DonHang();
-                dh.setMadon(maDonHangService.nextOrderCode());
                 dh.setTenkhachhang(row.getTenkhachhang());
                 dh.setSodienthoai(row.getSodienthoai().isEmpty() ? null : row.getSodienthoai());
                 dh.setDiachigiaohang(row.getDiachigiaohang());
@@ -172,7 +173,7 @@ public class NhapDonHangCsvService {
                 ct.setThanhtien(tamtinh);
                 dh.getChitiet().add(ct);
 
-                DonHang saved = donHangRepository.saveAndFlush(dh);
+                DonHang saved = maDonHangService.saveWithNewCode(dh);
 
                 // Theo đặc tả HN5-1177 mục 3.4: trừ tồn kho và ghi nhật ký TRU_DON_HANG ngay cho đơn CSV hợp lệ
                 tonKhoCoordinator.ensureDeducted(
@@ -186,8 +187,19 @@ public class NhapDonHangCsvService {
         } catch (Exception ex) {
             BigDecimal fallbackTotal = row.getTongtienOverride() != null ? row.getTongtienOverride() : BigDecimal.ZERO;
             return buildRowOutcome(row, "", fallbackTotal, false,
-                    ex.getMessage() != null ? ex.getMessage() : "Không thể ghi nhận dòng đơn hàng");
+                    describeRowFailure(row, ex));
         }
+    }
+
+    // HN5-1260: Chỉ trả thông báo nghiệp vụ, chi tiết kỹ thuật (câu SQL...) ghi vào log
+    private String describeRowFailure(DongNhapDonCsvDto row, Exception ex) {
+        if (ex instanceof NghiepVuException) return ex.getMessage();
+        log.warn("Không thể nhập dòng CSV {}", row.getDong(), ex);
+        if (ex instanceof DataIntegrityViolationException dive) {
+            return GlobalExceptionHandler.describeTooLong(dive)
+                    .orElse("Dữ liệu bị trùng lặp hoặc không hợp lệ");
+        }
+        return "Không thể ghi nhận dòng đơn hàng, vui lòng thử lại";
     }
 
     private Map<String, Object> buildRowOutcome(

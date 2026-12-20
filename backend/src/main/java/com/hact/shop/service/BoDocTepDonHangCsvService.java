@@ -14,6 +14,8 @@ import java.util.regex.Pattern;
 public class BoDocTepDonHangCsvService {
     private static final int MAX_ROWS = 500;
     private static final Pattern VN_PHONE_PATTERN = Pattern.compile("^(0|\\+84)[0-9]{9,10}$");
+    private static final Pattern VND_GROUPED_PATTERN = Pattern.compile("^[0-9]{1,3}(\\.[0-9]{3})+$|^[0-9]{1,3}(,[0-9]{3})+$");
+    private static final Pattern PLAIN_AMOUNT_PATTERN = Pattern.compile("^[0-9]+(\\.[0-9]{1,2})?$");
     private static final Set<String> VALID_PAYMENT_STATUSES = Set.of(
             "CHUA_THANH_TOAN", "DA_THANH_TOAN", "THAT_BAI"
     );
@@ -139,6 +141,8 @@ public class BoDocTepDonHangCsvService {
         dto.setDiachigiaohang(diachi);
         if (diachi.isEmpty()) {
             dto.getParseErrors().add("Thiếu địa chỉ giao hàng");
+        } else if (diachi.length() > 255) {
+            dto.getParseErrors().add("Địa chỉ giao hàng quá dài (tối đa 255 ký tự)");
         }
 
         String masku = rowMap.getOrDefault("masku", "").trim().toUpperCase(Locale.ROOT);
@@ -164,12 +168,7 @@ public class BoDocTepDonHangCsvService {
         dto.setTongtienRaw(tongtienRaw);
         if (!tongtienRaw.isEmpty()) {
             try {
-                BigDecimal parsedTotal = new BigDecimal(tongtienRaw);
-                if (parsedTotal.compareTo(BigDecimal.ZERO) < 0) {
-                    dto.getParseErrors().add("Tổng tiền phải là số >= 0");
-                } else {
-                    dto.setTongtienOverride(parsedTotal);
-                }
+                dto.setTongtienOverride(parseVndAmount(tongtienRaw));
             } catch (NumberFormatException ex) {
                 dto.getParseErrors().add("Tổng tiền phải là số >= 0");
             }
@@ -188,6 +187,17 @@ public class BoDocTepDonHangCsvService {
 
         dto.setGhichu(rowMap.getOrDefault("ghichu", "").trim());
         return dto;
+    }
+
+    // HN5-1258: "399.000" hoặc "399,000" là dấu phân cách hàng nghìn kiểu Việt Nam, không phải 399 đồng
+    private BigDecimal parseVndAmount(String raw) {
+        if (VND_GROUPED_PATTERN.matcher(raw).matches()) {
+            return new BigDecimal(raw.replaceAll("[.,]", ""));
+        }
+        if (PLAIN_AMOUNT_PATTERN.matcher(raw).matches()) {
+            return new BigDecimal(raw);
+        }
+        throw new NumberFormatException(raw);
     }
 
     private char detectDelimiter(String headerLine) {
@@ -235,8 +245,9 @@ public class BoDocTepDonHangCsvService {
                 if (ch == '\r' && i + 1 < content.length() && content.charAt(i + 1) == '\n') {
                     i++;
                 }
-                String rec = current.toString().trim();
-                if (!rec.isEmpty()) {
+                // HN5-1261: Không trim cả dòng vì sẽ mất ký tự tab của các ô trống ở đầu
+                String rec = current.toString();
+                if (!rec.isBlank()) {
                     records.add(new RecordLine(recordStartLine, rec));
                 }
                 current.setLength(0);
@@ -247,8 +258,8 @@ public class BoDocTepDonHangCsvService {
                 current.append(ch);
             }
         }
-        String tail = current.toString().trim();
-        if (!tail.isEmpty()) {
+        String tail = current.toString();
+        if (!tail.isBlank()) {
             records.add(new RecordLine(recordStartLine, tail));
         }
         return records;

@@ -23,7 +23,8 @@ public class ThanhToanTraCuuController {
     @Operation(summary = "Xem kết quả giao dịch mô phỏng và lịch sử thanh toán theo mã đơn hàng")
     public ResponseEntity<Map<String, Object>> getPaymentResult(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = "X-Ma-Tra-Cuu", required = false) String maTraCuu,
             @PathVariable String madon) {
-        return ResponseEntity.ok(thanhToanSandboxService.getOrderPaymentDetails(authHeader, madon));
+        return ResponseEntity.ok(thanhToanSandboxService.getOrderPaymentDetails(authHeader, maTraCuu, madon));
     }
 }

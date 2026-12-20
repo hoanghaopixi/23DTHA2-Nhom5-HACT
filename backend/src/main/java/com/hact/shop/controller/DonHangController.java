@@ -39,7 +39,8 @@ public class DonHangController {
     @Operation(summary = "Xem chi tiết đơn hàng theo mã đơn (kiểm tra quyền chủ đơn / nhân viên vận hành)")
     public ResponseEntity<DonHang> getByMaDon(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = "X-Ma-Tra-Cuu", required = false) String maTraCuu,
             @PathVariable String madon) {
-        return ResponseEntity.ok(lichSuMuaHangService.getAuthorizedOrderByCode(authHeader, madon));
+        return ResponseEntity.ok(lichSuMuaHangService.getAuthorizedOrderByCode(authHeader, maTraCuu, madon));
     }
 }

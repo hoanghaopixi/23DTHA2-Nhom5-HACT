@@ -23,7 +23,8 @@ public class ThanhToanSandboxController {
     @Operation(summary = "Ghi nhận kết quả thanh toán thử nghiệm Sandbox (hỗ trợ THANH_CONG / THAT_BAI và chống gửi lặp)")
     public ResponseEntity<Map<String, Object>> processSandboxPayment(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = "X-Ma-Tra-Cuu", required = false) String maTraCuu,
             @RequestBody Map<String, Object> body) {
-        return ResponseEntity.ok(thanhToanSandboxService.recordSandboxTransaction(authHeader, body));
+        return ResponseEntity.ok(thanhToanSandboxService.recordSandboxTransaction(authHeader, maTraCuu, body));
     }
 }
