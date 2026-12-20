@@ -18,8 +18,8 @@ public class OpenApiConfig {
         return new OpenAPI()
                 .info(new Info()
                         .title("HACT Multichannel Fashion REST API")
-                        .version("v0.3.0-sprint3")
-                        .description("Tài liệu RESTful API hệ thống bán hàng thời trang đa kênh HACT (Nhóm 5 - QLDA CNTT)")
+                        .version("v0.5.0-sprint5")
+                        .description("Tài liệu RESTful API hệ thống bán hàng thời trang đa kênh HACT — Giỏ hàng, Đặt hàng, Thanh toán Sandbox, Đơn hàng đa kênh & Tồn kho nguyên tử (Nhóm 5 - QLDA CNTT)")
                         .contact(new Contact().name("Nhóm 5 HACT").email("admin@hact.vn")))
                 .addSecurityItem(new SecurityRequirement().addList(schemeName))
                 .components(new Components().addSecuritySchemes(schemeName,
