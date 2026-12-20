@@ -1,7 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
+  apiAddToCart,
+  apiClearCart,
+  apiGetCart,
   apiGetFavorites,
+  apiRemoveCartItem,
   apiToggleFavorite,
+  apiUpdateCartItem,
   fetchCategories,
   fetchHealth,
   fetchOrders,
@@ -112,7 +117,7 @@ export function StoreProvider({ children }) {
     refreshStoreData();
   }, [refreshStoreData]);
 
-  // Đồng bộ danh sách yêu thích từ MySQL khi đăng nhập
+  // Đồng bộ danh sách yêu thích & giỏ hàng từ MySQL khi đăng nhập
   useEffect(() => {
     if (!isAuthenticated) return;
     apiGetFavorites()
@@ -120,6 +125,49 @@ export function StoreProvider({ children }) {
         if (Array.isArray(list)) setFavorites(list);
       })
       .catch(() => {});
+
+    apiGetCart()
+      .then((res) => {
+        const rawList = Array.isArray(res)
+          ? res
+          : Array.isArray(res?.items)
+          ? res.items
+          : Array.isArray(res?.chitiet)
+          ? res.chitiet
+          : Array.isArray(res?.danhSach)
+          ? res.danhSach
+          : null;
+        if (!rawList) return;
+        const normalized = rawList
+          .map((row) => {
+            const bt = row.bienthe || row;
+            const sp = row.sanpham || bt.sanpham || {};
+            const sku = row.masku || bt.masku || row.sku || '';
+            if (!sku) return null;
+            return {
+              variantId: row.mabienthe ?? bt.mabienthe ?? row.variantId ?? null,
+              productId: row.mamau || sp.mamau || row.productId || sku.split('-')[0],
+              name: row.tensanpham || sp.tensanpham || row.name || sku,
+              sku,
+              color: row.mausac || bt.mausac || row.color || '',
+              size: row.kichco || bt.kichco || row.size || '',
+              price: Number(row.giaban ?? bt.giaban ?? row.price ?? 0),
+              quantity: Math.max(1, Number(row.soluong ?? row.quantity ?? 1)),
+              stock: Number(row.soluongton ?? bt.soluongton ?? row.stock ?? 0),
+              image:
+                row.hinhanh ||
+                bt.hinhanh ||
+                sp.anhdaidien ||
+                row.image ||
+                '/images/ao-somi-poplin-trang.png',
+            };
+          })
+          .filter(Boolean);
+        setCartItems(normalized);
+      })
+      .catch(() => {
+        // Bỏ qua nếu Backend chưa triển khai GET /api/gio-hang
+      });
   }, [isAuthenticated]);
 
   const totalCartCount = useMemo(
@@ -140,48 +188,250 @@ export function StoreProvider({ children }) {
     }
   };
 
-  const addToCart = (product, variant, quantity = 1) => {
-    setCartItems((prev) => {
-      const existing = prev.find((item) => item.sku === variant.sku);
-      if (existing) {
-        return prev.map((item) =>
-          item.sku === variant.sku
-            ? { ...item, quantity: Math.min(item.quantity + quantity, variant.stock || 99) }
-            : item
-        );
-      }
-      return [
-        ...prev,
-        {
-          productId: product.id,
-          name: product.name,
-          sku: variant.sku,
-          color: variant.color,
-          size: variant.size,
-          price: variant.price,
-          quantity,
-          stock: variant.stock,
-          image: variant.image || product.image,
-        },
-      ];
-    });
-  };
+  // HN5-1057 & HN5-1130: Thêm sản phẩm vào giỏ hàng (kiểm tra tồn kho & kết nối POST /api/gio-hang)
+  const addToCart = async (product, variant, quantity = 1) => {
+    if (!product || !variant) {
+      return { ok: false, message: 'Vui lòng chọn đầy đủ màu sắc và kích cỡ sản phẩm.' };
+    }
 
-  const updateCartQty = (sku, delta) => {
+    const qtyToAdd = Number(quantity);
+    if (!Number.isInteger(qtyToAdd) || qtyToAdd < 1) {
+      return { ok: false, message: 'Số lượng thêm vào giỏ phải là số nguyên từ 1 trở lên.' };
+    }
+
+    const availableStock = Number(variant.stock ?? 0);
+    if (availableStock <= 0 || variant.status === 'Hết hàng' || variant.status === 'Ngừng bán') {
+      return {
+        ok: false,
+        message: `Biến thể ${variant.sku} hiện đã hết hàng hoặc ngừng kinh doanh.`,
+      };
+    }
+
+    const existing = cartItems.find((item) => item.sku === variant.sku);
+    const prevQty = existing ? existing.quantity : 0;
+    const nextTotalQty = prevQty + qtyToAdd;
+
+    if (nextTotalQty > availableStock) {
+      const remaining = Math.max(0, availableStock - prevQty);
+      return {
+        ok: false,
+        message:
+          remaining === 0
+            ? `Giỏ hàng đã có đủ ${prevQty}/${availableStock} chiếc còn lại của mã ${variant.sku}.`
+            : `Chỉ có thể thêm tối đa ${remaining} chiếc nữa cho mã ${variant.sku} (trong giỏ đã có ${prevQty}/${availableStock}).`,
+      };
+    }
+
+    const prevSnapshot = cartItems;
+    const nextItem = {
+      variantId: variant.id ?? null,
+      productId: product.id,
+      name: product.name,
+      sku: variant.sku,
+      color: variant.color,
+      size: variant.size,
+      price: Number(variant.price || 0),
+      quantity: nextTotalQty,
+      stock: availableStock,
+      image: variant.image || product.image,
+    };
+
     setCartItems((prev) =>
-      prev.map((item) => {
-        if (item.sku !== sku) return item;
-        const nextQty = Math.max(1, Math.min(item.quantity + delta, item.stock || 99));
-        return { ...item, quantity: nextQty };
-      })
+      existing
+        ? prev.map((item) => (item.sku === variant.sku ? nextItem : item))
+        : [...prev, nextItem]
     );
+
+    if (isAuthenticated) {
+      try {
+        await apiAddToCart({
+          mabienthe: variant.id,
+          masku: variant.sku,
+          soluong: qtyToAdd,
+        });
+        return {
+          ok: true,
+          quantityAdded: qtyToAdd,
+          totalInCart: nextTotalQty,
+          syncedWithApi: true,
+        };
+      } catch (err) {
+        if (err.status === 404 || err.status === 405 || err.status === 501 || !err.status) {
+          return {
+            ok: true,
+            quantityAdded: qtyToAdd,
+            totalInCart: nextTotalQty,
+            syncedWithApi: false,
+            missingEndpoint: 'POST /api/gio-hang',
+          };
+        }
+        setCartItems(prevSnapshot);
+        return { ok: false, message: err.message };
+      }
+    }
+
+    return {
+      ok: true,
+      quantityAdded: qtyToAdd,
+      totalInCart: nextTotalQty,
+      syncedWithApi: false,
+    };
   };
 
-  const removeCartItem = (sku) => {
+  const getVariantBySku = useCallback(
+    (sku) => {
+      for (const product of products) {
+        const variant = (product.variants || []).find((v) => v.sku === sku);
+        if (variant) return { product, variant };
+      }
+      return null;
+    },
+    [products]
+  );
+
+  // HN5-1056: Sửa số lượng trong giỏ hàng (kiểm tra tồn kho thực tế & đồng bộ PATCH /api/gio-hang/{id})
+  const setCartItemQty = async (sku, rawQuantity) => {
+    const target = cartItems.find((item) => item.sku === sku);
+    if (!target) {
+      return { ok: false, message: 'Không tìm thấy sản phẩm trong giỏ hàng.' };
+    }
+
+    const parsed = Number(rawQuantity);
+    if (!Number.isInteger(parsed) || parsed < 1) {
+      return { ok: false, message: 'Số lượng sản phẩm phải là số nguyên từ 1 trở lên.' };
+    }
+
+    const liveMatch = getVariantBySku(sku);
+    const liveVariant = liveMatch?.variant || null;
+    const maxStock =
+      liveVariant && typeof liveVariant.stock === 'number'
+        ? liveVariant.stock
+        : typeof target.stock === 'number'
+        ? target.stock
+        : 0;
+
+    if (maxStock <= 0) {
+      return {
+        ok: false,
+        message: `Biến thể ${sku} hiện đã hết hàng trong kho, không thể tăng số lượng.`,
+      };
+    }
+
+    if (parsed > maxStock) {
+      return {
+        ok: false,
+        maxStock,
+        message: `Số lượng yêu cầu vượt quá tồn kho hiện tại (${sku} chỉ còn ${maxStock} chiếc).`,
+      };
+    }
+
+    const prevQuantity = target.quantity;
+    if (parsed === prevQuantity) {
+      return { ok: true, quantity: parsed, syncedWithApi: true };
+    }
+
+    const nextVariantId = liveVariant?.id ?? target.variantId;
+    const nextPrice = liveVariant?.price ?? target.price;
+
+    setCartItems((prev) =>
+      prev.map((item) =>
+        item.sku === sku
+          ? {
+              ...item,
+              variantId: nextVariantId,
+              price: nextPrice,
+              stock: maxStock,
+              quantity: parsed,
+            }
+          : item
+      )
+    );
+
+    if (isAuthenticated) {
+      const apiTargetId = nextVariantId ?? sku;
+      try {
+        await apiUpdateCartItem(apiTargetId, parsed);
+        return { ok: true, quantity: parsed, syncedWithApi: true };
+      } catch (err) {
+        if (err.status === 404 || err.status === 405 || err.status === 501 || !err.status) {
+          return {
+            ok: true,
+            quantity: parsed,
+            syncedWithApi: false,
+            missingEndpoint: `PATCH /api/gio-hang/${apiTargetId}`,
+          };
+        }
+        setCartItems((prev) =>
+          prev.map((item) =>
+            item.sku === sku ? { ...item, quantity: prevQuantity } : item
+          )
+        );
+        return { ok: false, message: err.message };
+      }
+    }
+
+    return { ok: true, quantity: parsed, syncedWithApi: false };
+  };
+
+  const updateCartQty = async (sku, delta) => {
+    const target = cartItems.find((item) => item.sku === sku);
+    if (!target) {
+      return { ok: false, message: 'Không tìm thấy sản phẩm trong giỏ hàng.' };
+    }
+    return setCartItemQty(sku, target.quantity + delta);
+  };
+
+  // HN5-1059: Xóa sản phẩm khỏi giỏ hàng (kết nối DELETE /api/gio-hang/{id})
+  const removeCartItem = async (sku) => {
+    const target = cartItems.find((item) => item.sku === sku);
+    if (!target) {
+      return { ok: false, message: 'Không tìm thấy sản phẩm cần xóa trong giỏ hàng.' };
+    }
+
+    const prevSnapshot = cartItems;
+    const liveVariant = getVariantBySku(sku)?.variant;
+    const apiTargetId = liveVariant?.id ?? target.variantId ?? sku;
+
     setCartItems((prev) => prev.filter((item) => item.sku !== sku));
+
+    if (isAuthenticated) {
+      try {
+        await apiRemoveCartItem(apiTargetId);
+        return { ok: true, removedItem: target, syncedWithApi: true };
+      } catch (err) {
+        if (err.status === 404 || err.status === 405 || err.status === 501 || !err.status) {
+          return {
+            ok: true,
+            removedItem: target,
+            syncedWithApi: false,
+            missingEndpoint: `DELETE /api/gio-hang/${apiTargetId}`,
+          };
+        }
+        setCartItems(prevSnapshot);
+        return { ok: false, message: err.message };
+      }
+    }
+
+    return { ok: true, removedItem: target, syncedWithApi: false };
   };
 
-  const clearCart = () => setCartItems([]);
+  const clearCart = async () => {
+    const prevSnapshot = cartItems;
+    setCartItems([]);
+    if (isAuthenticated) {
+      try {
+        await apiClearCart();
+        return { ok: true, syncedWithApi: true };
+      } catch (err) {
+        if (err.status === 404 || err.status === 405 || err.status === 501 || !err.status) {
+          return { ok: true, syncedWithApi: false, missingEndpoint: 'DELETE /api/gio-hang' };
+        }
+        setCartItems(prevSnapshot);
+        return { ok: false, message: err.message };
+      }
+    }
+    return { ok: true, syncedWithApi: false };
+  };
 
   const value = {
     categories,
@@ -200,6 +450,8 @@ export function StoreProvider({ children }) {
     toggleFavorite,
     addToCart,
     updateCartQty,
+    setCartItemQty,
+    getVariantBySku,
     removeCartItem,
     clearCart,
   };

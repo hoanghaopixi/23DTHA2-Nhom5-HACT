@@ -8,7 +8,15 @@ import { useStore } from '../context/StoreContext';
 // HN5-1111: Thiết kế giao diện chi tiết sản phẩm (Figma CH-03 / Chi tiết sản phẩm)
 export default function ProductDetailPage() {
   const { id } = useParams();
-  const { products, loading, favorites, toggleFavorite, addToCart, setChatOpen } = useStore();
+  const {
+    products,
+    cartItems,
+    loading,
+    favorites,
+    toggleFavorite,
+    addToCart,
+    setChatOpen,
+  } = useStore();
   const sizeGuideRef = useRef(null);
 
   const product = useMemo(
@@ -24,8 +32,9 @@ export default function ProductDetailPage() {
   const [selectedColor, setSelectedColor] = useState('');
   const [selectedSize, setSelectedSize] = useState('');
   const [quantity, setQuantity] = useState(1);
+  const [adding, setAdding] = useState(false);
   const [addedBanner, setAddedBanner] = useState('');
-  const [assistantNotice, setAssistantNotice] = useState(false);
+  const [cartError, setCartError] = useState('');
 
   useEffect(() => {
     if (!product) return;
@@ -34,6 +43,7 @@ export default function ProductDetailPage() {
     setSelectedSize(firstVariant?.size || '');
     setQuantity(1);
     setAddedBanner('');
+    setCartError('');
   }, [product?.id]);
 
   const sizesForColor = useMemo(
@@ -66,6 +76,13 @@ export default function ProductDetailPage() {
 
   const isOutOfStock = !currentVariant || currentVariant.stock <= 0;
   const isFav = favorites.includes(product.id);
+  const existingInCart = currentVariant
+    ? cartItems.find((item) => item.sku === currentVariant.sku)
+    : null;
+  const inCartQty = existingInCart ? existingInCart.quantity : 0;
+  const maxAddable = currentVariant
+    ? Math.max(0, Number(currentVariant.stock || 0) - inCartQty)
+    : 0;
 
   const handleSelectColor = (color) => {
     setSelectedColor(color);
@@ -75,14 +92,28 @@ export default function ProductDetailPage() {
     }
     setQuantity(1);
     setAddedBanner('');
+    setCartError('');
   };
 
-  const handleAddToCart = () => {
-    if (isOutOfStock) return;
-    addToCart(product, currentVariant, quantity);
-    setAddedBanner(
-      `Đã thêm ${quantity} × ${product.name} (${currentVariant.color} / ${currentVariant.size}) vào giỏ hàng.`
-    );
+  // HN5-1057 & HN5-1130: Thêm sản phẩm vào giỏ hàng & kết nối API POST /api/gio-hang
+  const handleAddToCart = async () => {
+    if (isOutOfStock || adding) return;
+    setAddedBanner('');
+    setCartError('');
+    setAdding(true);
+    try {
+      const res = await addToCart(product, currentVariant, quantity);
+      if (!res.ok) {
+        setCartError(res.message);
+        return;
+      }
+      setAddedBanner(
+        `Đã thêm ${res.quantityAdded} × ${product.name} (${currentVariant.color} / ${currentVariant.size}) vào giỏ hàng (tổng ${res.totalInCart} chiếc trong giỏ).`
+      );
+      setQuantity(1);
+    } finally {
+      setAdding(false);
+    }
   };
 
   return (
@@ -175,6 +206,7 @@ export default function ProductDetailPage() {
                         setSelectedSize(variant.size);
                         setQuantity(1);
                         setAddedBanner('');
+                        setCartError('');
                       }}
                     >
                       {out ? `${variant.size} · Hết` : variant.size}
@@ -200,7 +232,7 @@ export default function ProductDetailPage() {
                 type="button"
                 className="qty-btn"
                 aria-label="Giảm số lượng"
-                disabled={isOutOfStock || quantity <= 1}
+                disabled={isOutOfStock || adding || quantity <= 1}
                 onClick={() => setQuantity((q) => Math.max(1, q - 1))}
               >
                 <Minus size={16} />
@@ -210,9 +242,9 @@ export default function ProductDetailPage() {
                 type="button"
                 className="qty-btn"
                 aria-label="Tăng số lượng"
-                disabled={isOutOfStock || quantity >= (currentVariant?.stock || 1)}
+                disabled={isOutOfStock || adding || quantity >= Math.max(1, maxAddable)}
                 onClick={() =>
-                  setQuantity((q) => Math.min(currentVariant?.stock || 1, q + 1))
+                  setQuantity((q) => Math.min(Math.max(1, maxAddable), q + 1))
                 }
               >
                 <Plus size={16} />
@@ -222,25 +254,46 @@ export default function ProductDetailPage() {
             <p className={`detail-stock ${isOutOfStock ? 'detail-stock--out' : ''}`}>
               {isOutOfStock
                 ? 'Hết hàng · Biến thể này hiện không còn tồn kho'
+                : inCartQty > 0
+                ? `Còn hàng · ${currentVariant.stock} chiếc (đã có ${inCartQty} trong giỏ)`
                 : `Còn hàng · ${currentVariant.stock} chiếc`}
             </p>
 
             <button
               type="button"
               className="btn btn-primary btn-full"
-              disabled={isOutOfStock}
+              disabled={isOutOfStock || adding || maxAddable <= 0}
               onClick={handleAddToCart}
             >
               <ShoppingBag size={18} />
-              <span>{isOutOfStock ? 'Tạm hết hàng' : 'Thêm vào giỏ'}</span>
+              <span>
+                {isOutOfStock
+                  ? 'Tạm hết hàng'
+                  : adding
+                  ? 'Đang thêm vào giỏ...'
+                  : maxAddable <= 0
+                  ? 'Đã đạt tối đa tồn kho trong giỏ'
+                  : 'Thêm vào giỏ'}
+              </span>
             </button>
 
+            {cartError && (
+              <div className="toast-banner" role="alert">
+                <span>{cartError}</span>
+              </div>
+            )}
+
             {addedBanner && (
-              <div className="toast-banner">
+              <div className="notice-success-bar" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <span>{addedBanner}</span>
-                <Link to="/gio-hang" style={{ textDecoration: 'underline', whiteSpace: 'nowrap' }}>
-                  Xem giỏ hàng
-                </Link>
+                <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+                  <Link to="/gio-hang" style={{ textDecoration: 'underline', color: 'var(--color-primary)' }}>
+                    Xem giỏ hàng
+                  </Link>
+                  <Link to="/xac-nhan-don-hang" style={{ textDecoration: 'underline', color: 'var(--color-text)' }}>
+                    Xác nhận đơn ngay →
+                  </Link>
+                </div>
               </div>
             )}
 

@@ -14,7 +14,9 @@ async function request(path, options = {}) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.message || `API lỗi ${res.status}: ${path}`);
+    const err = new Error(data.message || `API lỗi ${res.status}: ${path}`);
+    err.status = res.status;
+    throw err;
   }
   return data;
 }
@@ -112,9 +114,61 @@ export function apiAdminTogglePromotion(id, trangthai) {
   });
 }
 
-// ===== Đặt hàng & Quản lý Đơn hàng đa kênh (YC03, YC04, YC05) =====
+// ===== Giỏ hàng (YC03 - Sprint 5) =====
+export function apiGetCart() {
+  return request('/gio-hang');
+}
+
+// HN5-1057 & HN5-1130: Thêm sản phẩm vào giỏ hàng qua API
+export function apiAddToCart(payload) {
+  return request('/gio-hang', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+// HN5-1056: Cập nhật số lượng sản phẩm trong giỏ hàng
+export function apiUpdateCartItem(mabientheOrSku, soluong) {
+  return request(`/gio-hang/${encodeURIComponent(mabientheOrSku)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ soluong }),
+  });
+}
+
+// HN5-1059: Xóa sản phẩm khỏi giỏ hàng
+export function apiRemoveCartItem(mabientheOrSku) {
+  return request(`/gio-hang/${encodeURIComponent(mabientheOrSku)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function apiClearCart() {
+  return request('/gio-hang', { method: 'DELETE' });
+}
+
+// ===== Đặt hàng, Thanh toán Sandbox & Quản lý Đơn hàng đa kênh (YC03, YC04, YC05) =====
 export function apiPlaceOrder(payload) {
   return request('/don-hang', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+// HN5-1175: Thanh toán Sandbox
+export function apiSandboxPayment(payload) {
+  return request('/thanh-toan/sandbox', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+// HN5-1077: Tìm kiếm đơn hàng đa kênh theo nhiều tiêu chí
+export function apiSearchAdminOrders(params = {}) {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && String(v).trim() !== '') {
+      qs.set(k, String(v).trim());
+    }
+  });
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return request(`/quan-tri/don-hang${suffix}`);
 }
 
 export function apiAdminCreateOrder(payload) {
@@ -128,10 +182,14 @@ export function apiAdminImportCsvOrders(csv) {
   });
 }
 
-export function apiAdminUpdateOrderStatus(maDon, trangthaidon) {
+export function apiAdminUpdateOrderStatus(maDon, trangthaidon, ghichu) {
+  const body = { trangthaidon };
+  if (ghichu && String(ghichu).trim()) {
+    body.ghichu = String(ghichu).trim();
+  }
   return request(`/quan-tri/don-hang/${encodeURIComponent(maDon)}/trang-thai`, {
     method: 'PATCH',
-    body: JSON.stringify({ trangthaidon }),
+    body: JSON.stringify(body),
   });
 }
 
@@ -240,6 +298,10 @@ export function fetchOrders() {
   return request('/don-hang');
 }
 
+export function fetchOrderByCode(maDon) {
+  return request(`/don-hang/${encodeURIComponent(maDon)}`);
+}
+
 // Chuẩn hóa dữ liệu SanPham từ MySQL/Spring Boot sang cấu trúc hiển thị UI
 export function mapApiProductToUi(sp) {
   const colorImages = {};
@@ -305,68 +367,109 @@ const PAY_STATUS_MAP = {
   THAT_BAI: 'Thất bại',
 };
 
+const SOURCE_METHOD_MAP = {
+  WEBSITE: 'Website',
+  NHAP_TAY: 'Nhập tay',
+  EXCEL_CSV: 'Nhập tệp CSV',
+};
+
 export function mapApiOrderToUi(dh) {
-  const dt = dh.ngaydat ? new Date(dh.ngaydat) : new Date('2026-12-18T14:35:00');
-  const dd = String(dt.getDate()).padStart(2, '0');
-  const mm = String(dt.getMonth() + 1).padStart(2, '0');
-  const yyyy = dt.getFullYear();
-  const hh = String(dt.getHours()).padStart(2, '0');
-  const min = String(dt.getMinutes()).padStart(2, '0');
+  const dt = dh.ngaydat ? new Date(dh.ngaydat) : null;
+  const isValidDate = dt && !Number.isNaN(dt.getTime());
+  const dd = isValidDate ? String(dt.getDate()).padStart(2, '0') : '--';
+  const mm = isValidDate ? String(dt.getMonth() + 1).padStart(2, '0') : '--';
+  const yyyy = isValidDate ? dt.getFullYear() : '----';
+  const hh = isValidDate ? String(dt.getHours()).padStart(2, '0') : '--';
+  const min = isValidDate ? String(dt.getMinutes()).padStart(2, '0') : '--';
   const statusLabel = ORDER_STATUS_MAP[dh.trangthaidon] || dh.trangthaidon;
+  const isCancelled = dh.trangthaidon === 'DA_HUY';
+
+  const timeline = isCancelled
+    ? [
+        {
+          label: 'Đã tiếp nhận',
+          adminLabel: 'Chờ xác nhận',
+          time: isValidDate ? `${hh}:${min} · ${dd}/${mm}/${yyyy}` : null,
+          done: true,
+        },
+        {
+          label: 'Đã hủy',
+          adminLabel: 'Đã hủy',
+          time: null,
+          done: true,
+          cancelled: true,
+        },
+      ]
+    : [
+        {
+          label: 'Đã tiếp nhận',
+          adminLabel: 'Chờ xác nhận',
+          time: isValidDate ? `${hh}:${min} · ${dd}/${mm}/${yyyy}` : null,
+          done: true,
+        },
+        {
+          label: 'Đã xác nhận',
+          adminLabel: 'Đã xác nhận',
+          time: null,
+          done: ['DA_XAC_NHAN', 'DANG_GIAO', 'GIAO_THANH_CONG'].includes(dh.trangthaidon),
+        },
+        {
+          label: 'Đang giao',
+          adminLabel: 'Đang giao',
+          time: null,
+          done: ['DANG_GIAO', 'GIAO_THANH_CONG'].includes(dh.trangthaidon),
+        },
+        {
+          label: 'Giao thành công',
+          adminLabel: 'Giao thành công',
+          time: null,
+          done: dh.trangthaidon === 'GIAO_THANH_CONG',
+        },
+      ];
 
   return {
+    id: dh.madonhang,
+    userId: dh.manguoidung ?? null,
     code: dh.madon,
+    externalCode: dh.madonngoai || '',
     date: `${dd}/${mm}/${yyyy}`,
+    isoDate: isValidDate ? `${yyyy}-${mm}-${dd}` : '',
     time: `${hh}:${min}`,
     shortTime: `${dd}/${mm} · ${hh}:${min}`,
-    customerName: dh.tenkhachhang,
-    channel: CHANNEL_MAP[dh.nguonban] || dh.nguonban,
-    sourceMethod: dh.cachghinhan === 'WEBSITE' ? 'Website' : 'Nhập tay',
-    address: dh.diachigiaohang,
+    ngaydatRaw: dh.ngaydat || '',
+    customerName: dh.tenkhachhang || '',
+    phone: dh.sodienthoai || '',
+    channel: CHANNEL_MAP[dh.nguonban] || dh.nguonban || 'Website',
+    rawChannel: dh.nguonban || 'WEBSITE',
+    sourceMethod: SOURCE_METHOD_MAP[dh.cachghinhan] || dh.cachghinhan || 'Website',
+    rawSourceMethod: dh.cachghinhan || 'WEBSITE',
+    address: dh.diachigiaohang || '',
+    note: dh.ghichu || '',
+    stockRestored: Boolean(dh.dahoanton),
     status: statusLabel,
-    paymentStatus: PAY_STATUS_MAP[dh.trangthaithanhtoan] || dh.trangthaithanhtoan,
+    rawStatus: dh.trangthaidon || 'CHO_XAC_NHAN',
+    paymentStatus: PAY_STATUS_MAP[dh.trangthaithanhtoan] || dh.trangthaithanhtoan || 'Chưa thanh toán',
+    rawPaymentStatus: dh.trangthaithanhtoan || 'CHUA_THANH_TOAN',
     subtotal: Number(dh.tamtinh || 0),
-    voucherCode: Number(dh.tiengiam || 0) > 0 ? 'HACT50' : null,
+    voucherCode: dh.magiamgia || (Number(dh.tiengiam || 0) > 0 ? 'Khuyến mãi' : null),
     discount: Number(dh.tiengiam || 0),
     total: Number(dh.tongtien || 0),
     items: (dh.chitiet || []).map((ct) => ({
-      productId: ct.masku?.split('-')[0] || 'SM01',
+      variantId: ct.mabienthe ?? null,
+      productId: ct.masku?.split('-')[0] || '',
       name: ct.tensanpham,
       sku: ct.masku,
       color: ct.mausac,
       size: ct.kichco,
-      quantity: ct.soluong,
+      quantity: Number(ct.soluong || 0),
       unitPrice: Number(ct.dongia || 0),
+      lineTotal: Number(ct.thanhtien ?? Number(ct.soluong || 0) * Number(ct.dongia || 0)),
       image:
-        ct.mausac === 'Hồng'
+        ct.hinhanh ||
+        (ct.mausac === 'Hồng'
           ? '/images/ao-somi-poplin-hong.png'
-          : '/images/ao-somi-poplin-trang.png',
+          : '/images/ao-somi-poplin-trang.png'),
     })),
-    timeline: [
-      {
-        label: 'Đã tiếp nhận',
-        adminLabel: 'Chờ xác nhận',
-        time: `${hh}:${min} · ${dd}/${mm}/${yyyy}`,
-        done: true,
-      },
-      {
-        label: 'Đã xác nhận',
-        adminLabel: 'Đã xác nhận',
-        time: null,
-        done: ['DA_XAC_NHAN', 'DANG_GIAO', 'GIAO_THANH_CONG'].includes(dh.trangthaidon),
-      },
-      {
-        label: 'Đang giao',
-        adminLabel: 'Đang giao',
-        time: null,
-        done: ['DANG_GIAO', 'GIAO_THANH_CONG'].includes(dh.trangthaidon),
-      },
-      {
-        label: 'Giao thành công',
-        adminLabel: 'Giao thành công',
-        time: null,
-        done: dh.trangthaidon === 'GIAO_THANH_CONG',
-      },
-    ],
+    timeline,
   };
 }
