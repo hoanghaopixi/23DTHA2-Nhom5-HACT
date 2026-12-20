@@ -151,12 +151,25 @@ export function apiPlaceOrder(payload) {
   return request('/don-hang', { method: 'POST', body: JSON.stringify(payload) });
 }
 
-// HN5-1175: Thanh toán Sandbox
+// HN5-1175 & HN5-1075: Thanh toán Sandbox & tra cứu giao dịch theo mã đơn
 export function apiSandboxPayment(payload) {
   return request('/thanh-toan/sandbox', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+}
+
+export function apiGetOrderPayment(maDon) {
+  return request(`/thanh-toan/${encodeURIComponent(maDon)}`);
+}
+
+// HN5-1193 & HN5-1081: Lịch sử mua hàng cá nhân & thông báo trạng thái đơn
+export function apiGetMyOrderHistory() {
+  return request('/don-hang/lich-su');
+}
+
+export function apiGetOrderNotifications(maDon) {
+  return request(`/don-hang/${encodeURIComponent(maDon)}/thong-bao`);
 }
 
 // HN5-1077: Tìm kiếm đơn hàng đa kênh theo nhiều tiêu chí
