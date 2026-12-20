@@ -87,6 +87,14 @@ function AnimatedRoutes() {
             </RequireAuth>
           }
         />
+        <Route
+          path="/don-hang/:maDon"
+          element={
+            <RequireAuth loginPath="/dang-nhap">
+              <OrderDetailPage />
+            </RequireAuth>
+          }
+        />
 
         {/* Cổng vận hành quản trị — phân quyền theo vai trò */}
         <Route path="/quan-tri/dang-nhap" element={<AdminLoginPage />} />
