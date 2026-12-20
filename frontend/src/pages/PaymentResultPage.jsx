@@ -13,6 +13,7 @@ import {
 import StoreLayout from '../components/StoreLayout';
 import { formatVND } from '../utils/format';
 import {
+  apiGetOrderPayment,
   apiSandboxPayment,
   fetchOrderByCode,
   mapApiOrderToUi,
@@ -60,6 +61,7 @@ export default function PaymentResultPage() {
   const [lookupCode, setLookupCode] = useState(queryOrderCode);
   const [statusOverride, setStatusOverride] = useState(queryStatus);
   const [txCodeOverride, setTxCodeOverride] = useState(queryTxCode);
+  const [methodOverride, setMethodOverride] = useState(queryMethod);
   const [reasonOverride, setReasonOverride] = useState(queryReason);
   const [retrying, setRetrying] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -68,9 +70,10 @@ export default function PaymentResultPage() {
   useEffect(() => {
     setStatusOverride(queryStatus);
     setTxCodeOverride(queryTxCode);
+    setMethodOverride(queryMethod);
     setReasonOverride(queryReason);
     setLookupCode(queryOrderCode);
-  }, [queryOrderCode, queryStatus, queryTxCode, queryReason]);
+  }, [queryOrderCode, queryStatus, queryTxCode, queryMethod, queryReason]);
 
   useEffect(() => {
     if (!queryOrderCode) {
@@ -112,6 +115,18 @@ export default function PaymentResultPage() {
         if (!cancelled) setLoadingOrder(false);
       });
 
+    apiGetOrderPayment(queryOrderCode)
+      .then((payInfo) => {
+        if (cancelled || !payInfo) return;
+        if (!queryTxCode && payInfo.magiaodich) setTxCodeOverride(payInfo.magiaodich);
+        if (!queryMethod && payInfo.phuongthuc) setMethodOverride(payInfo.phuongthuc);
+        if (!queryStatus && payInfo.trangthai) {
+          const norm = normalizePaymentOutcome(payInfo.trangthai);
+          if (norm) setStatusOverride(norm);
+        }
+      })
+      .catch(() => {});
+
     return () => {
       cancelled = true;
     };
@@ -139,6 +154,8 @@ export default function PaymentResultPage() {
     setSearchParams({ maDon: trimmed });
   };
 
+  const effectiveMethod = methodOverride || queryMethod;
+
   const handleRetrySandboxPayment = async () => {
     if (!queryOrderCode) {
       navigate('/xac-nhan-don-hang');
@@ -150,7 +167,7 @@ export default function PaymentResultPage() {
     try {
       const res = await apiSandboxPayment({
         madon: queryOrderCode,
-        phuongthuc: queryMethod && queryMethod !== 'COD' ? queryMethod : 'SANDBOX_CHUYEN_KHOAN',
+        phuongthuc: effectiveMethod && effectiveMethod !== 'COD' ? effectiveMethod : 'SANDBOX_CHUYEN_KHOAN',
         sotien: displayAmount,
       });
       const nextStatus = normalizePaymentOutcome(
@@ -195,11 +212,11 @@ export default function PaymentResultPage() {
       icon: <Clock size={40} color="#8d6e00" />,
       badgeBg: '#fff8e1',
       title:
-        queryMethod === 'COD'
+        effectiveMethod === 'COD'
           ? 'Đặt hàng thành công (Thanh toán COD)'
           : 'Đang chờ xác nhận thanh toán',
       subtitle:
-        queryMethod === 'COD'
+        effectiveMethod === 'COD'
           ? 'Đơn hàng đã được ghi nhận. Bạn sẽ thanh toán trực tiếp khi nhận hàng.'
           : 'Đơn hàng hiện ở trạng thái chưa thanh toán hoặc đang chờ cổng Sandbox phản hồi.',
       pillLabel: 'Chưa thanh toán',
@@ -323,10 +340,10 @@ export default function PaymentResultPage() {
                     <span className="kv-val">{txCodeOverride}</span>
                   </div>
                 )}
-                {queryMethod && (
+                {(methodOverride || queryMethod) && (
                   <div className="kv-row">
                     <span className="kv-key">Phương thức thanh toán</span>
-                    <span className="kv-val">{getPaymentMethodLabel(queryMethod)}</span>
+                    <span className="kv-val">{getPaymentMethodLabel(methodOverride || queryMethod)}</span>
                   </div>
                 )}
                 {orderData?.date && (
