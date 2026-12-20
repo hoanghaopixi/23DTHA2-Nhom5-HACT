@@ -118,7 +118,10 @@ public class QuanTriTonKhoController {
         Optional<BienTheSanPham> opt = bienTheRepository.findById(mabienthe);
         if (opt.isEmpty()) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Không tìm thấy SKU."));
 
-        int delta = Integer.parseInt(String.valueOf(body.getOrDefault("thayDoi", "0")));
+        int delta = Integer.parseInt(String.valueOf(body.getOrDefault("thayDoi", "0")).trim());
+        if (delta == 0) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Số lượng thay đổi tồn kho phải khác 0."));
+        }
         String ghichu = String.valueOf(body.getOrDefault("ghichu", "Điều chỉnh tồn kho thủ công"));
         BienTheSanPham bt = opt.get();
         int before = bt.getSoluongton();

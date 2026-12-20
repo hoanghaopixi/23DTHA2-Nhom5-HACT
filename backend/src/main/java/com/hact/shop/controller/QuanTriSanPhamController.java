@@ -108,7 +108,6 @@ public class QuanTriSanPhamController {
     }
 
     @PutMapping("/{mamau}")
-    @SuppressWarnings("unchecked")
     public ResponseEntity<?> update(
             @RequestHeader(value = "Authorization", required = false) String auth,
             @PathVariable String mamau,
