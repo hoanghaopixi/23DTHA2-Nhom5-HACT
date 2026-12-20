@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   apiAddToCart,
   apiClearCart,
@@ -32,7 +32,7 @@ function loadSavedArray(key) {
 }
 
 export function StoreProvider({ children }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [categories, setCategories] = useState([
     { id: 'all', name: 'Tất cả danh mục', navName: 'Tất cả sản phẩm', count: 0 },
   ]);
@@ -115,11 +115,24 @@ export function StoreProvider({ children }) {
 
   useEffect(() => {
     refreshStoreData();
-  }, [refreshStoreData]);
+  }, [refreshStoreData, isAuthenticated, user?.manguoidung, user?.vaitro]);
 
-  // Đồng bộ danh sách yêu thích & giỏ hàng từ MySQL khi đăng nhập
+  const prevUserIdRef = useRef(null);
+
+  // Đồng bộ danh sách yêu thích & giỏ hàng từ MySQL khi đăng nhập / dọn dẹp dữ liệu riêng tư khi đăng xuất
   useEffect(() => {
-    if (!isAuthenticated) return;
+    const currentUserId = isAuthenticated ? user?.manguoidung ?? 'AUTH' : null;
+    const prevUserId = prevUserIdRef.current;
+    prevUserIdRef.current = currentUserId;
+
+    if (!isAuthenticated) {
+      setFavorites([]);
+      if (prevUserId !== null) {
+        // Khi vừa đăng xuất khỏi tài khoản, xóa giỏ hàng cục bộ để không rò sang phiên người khác
+        setCartItems([]);
+      }
+      return;
+    }
     apiGetFavorites()
       .then((list) => {
         if (Array.isArray(list)) setFavorites(list);
@@ -127,7 +140,7 @@ export function StoreProvider({ children }) {
       .catch(() => {});
 
     apiGetCart()
-      .then((res) => {
+      .then(async (res) => {
         const rawList = Array.isArray(res)
           ? res
           : Array.isArray(res?.items)
@@ -138,6 +151,31 @@ export function StoreProvider({ children }) {
           ? res.danhSach
           : null;
         if (!rawList) return;
+
+        // Nếu khách vãng lai đã chọn hàng rồi mới đăng nhập và giỏ CSDL đang trống, đẩy giỏ cục bộ lên CSDL
+        if (rawList.length === 0 && prevUserId === null) {
+          const guestItems = loadSavedArray(CART_STORAGE_KEY);
+          if (guestItems.length > 0) {
+            for (const g of guestItems) {
+              if (!g?.sku) continue;
+              try {
+                await apiAddToCart({
+                  mabienthe: g.variantId,
+                  masku: g.sku,
+                  soluong: Math.max(1, Number(g.quantity || 1)),
+                });
+              } catch {
+                // bỏ qua biến thể hết hàng khi đồng bộ
+              }
+            }
+            const synced = await apiGetCart().catch(() => null);
+            const syncedList = Array.isArray(synced?.items) ? synced.items : [];
+            if (syncedList.length > 0) {
+              rawList.push(...syncedList);
+            }
+          }
+        }
+
         const normalized = rawList
           .map((row) => {
             const bt = row.bienthe || row;
@@ -168,7 +206,7 @@ export function StoreProvider({ children }) {
       .catch(() => {
         // Bỏ qua nếu Backend chưa triển khai GET /api/gio-hang
       });
-  }, [isAuthenticated]);
+  }, [isAuthenticated, user?.manguoidung]);
 
   const totalCartCount = useMemo(
     () => cartItems.reduce((sum, item) => sum + item.quantity, 0),
