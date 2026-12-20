@@ -1,7 +1,6 @@
 package com.hact.shop.service;
 
 import com.hact.shop.entity.DonHang;
-import com.hact.shop.entity.NguoiDung;
 import com.hact.shop.entity.ThanhToan;
 import com.hact.shop.exception.NghiepVuException;
 import com.hact.shop.repository.DonHangRepository;
@@ -21,20 +20,20 @@ public class ThanhToanSandboxService {
 
     private final ThanhToanRepository thanhToanRepository;
     private final DonHangRepository donHangRepository;
-    private final SessionService sessionService;
+    private final QuyenTruyCapDonHangService quyenTruyCapService;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public ThanhToanSandboxService(
             ThanhToanRepository thanhToanRepository,
             DonHangRepository donHangRepository,
-            SessionService sessionService) {
+            QuyenTruyCapDonHangService quyenTruyCapService) {
         this.thanhToanRepository = thanhToanRepository;
         this.donHangRepository = donHangRepository;
-        this.sessionService = sessionService;
+        this.quyenTruyCapService = quyenTruyCapService;
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public Map<String, Object> recordSandboxTransaction(String authHeader, Map<String, Object> body) {
+    public Map<String, Object> recordSandboxTransaction(String authHeader, String maTraCuu, Map<String, Object> body) {
         String maDon = String.valueOf(body.getOrDefault("madon", body.getOrDefault("maDon", ""))).trim();
         if (maDon.isEmpty()) {
             throw NghiepVuException.badRequest("Vui lòng cung cấp mã đơn hàng cần thanh toán.");
@@ -43,7 +42,7 @@ public class ThanhToanSandboxService {
         // Khóa dòng đơn hàng để chống ghi nhận trùng giao dịch khi gửi lặp đồng thời
         DonHang dh = donHangRepository.findByMadonForUpdate(maDon)
                 .orElseThrow(() -> NghiepVuException.notFound("Không tìm thấy đơn hàng " + maDon + "."));
-        assertOrderPaymentAccess(authHeader, dh);
+        quyenTruyCapService.kiemTra(authHeader, maTraCuu, dh);
 
         if ("DA_HUY".equalsIgnoreCase(dh.getTrangthaidon())) {
             throw NghiepVuException.badRequest("Đơn hàng " + dh.getMadon() + " đã bị hủy, không thể thực hiện thanh toán.");
@@ -60,6 +59,11 @@ public class ThanhToanSandboxService {
             }
             return buildPaymentResponse(dh, existing, true,
                     "Đơn hàng " + dh.getMadon() + " đã được thanh toán trước đó (chống ghi nhận trùng giao dịch).");
+        }
+
+        // HN5-1250: Đơn đã thu tiền (COD đã giao, đơn nhập tay / CSV) không nhận thêm giao dịch làm đảo trạng thái
+        if ("DA_THANH_TOAN".equalsIgnoreCase(dh.getTrangthaithanhtoan())) {
+            throw NghiepVuException.badRequest("Đơn hàng " + dh.getMadon() + " đã được thanh toán, không thể ghi nhận giao dịch mới.");
         }
 
         String rawMethod = String.valueOf(
@@ -118,10 +122,10 @@ public class ThanhToanSandboxService {
     }
 
     @Transactional(readOnly = true)
-    public Map<String, Object> getOrderPaymentDetails(String authHeader, String maDon) {
+    public Map<String, Object> getOrderPaymentDetails(String authHeader, String maTraCuu, String maDon) {
         DonHang dh = donHangRepository.findByMadonIgnoreCase(maDon.trim())
                 .orElseThrow(() -> NghiepVuException.notFound("Không tìm thấy đơn hàng " + maDon + "."));
-        assertOrderPaymentAccess(authHeader, dh);
+        quyenTruyCapService.kiemTra(authHeader, maTraCuu, dh);
         List<ThanhToan> history = thanhToanRepository.findByMadonhangOrderByThoigianthanhtoanDescMathanhtoanDesc(dh.getMadonhang());
         ThanhToan latest = history.isEmpty() ? null : history.get(0);
 
@@ -136,6 +140,36 @@ public class ThanhToanSandboxService {
         res.put("giaoDichMoiNhat", latest);
         res.put("lichSuGiaoDich", history);
         return res;
+    }
+
+    public boolean isValidMethod(String method) {
+        return VALID_METHODS.contains(method);
+    }
+
+    // HN5-1253: Lưu phương thức COD ngay khi đặt hàng để nhân viên tra cứu được
+    @Transactional
+    public void recordCodOnPlacement(DonHang dh) {
+        ThanhToan tx = new ThanhToan();
+        tx.setMadonhang(dh.getMadonhang());
+        tx.setMagiaodich(generateTransactionCode("COD", dh.getMadon()));
+        tx.setPhuongthuc("COD");
+        tx.setSotien(dh.getTongtien() == null ? BigDecimal.ZERO : dh.getTongtien());
+        tx.setTrangthai("CHO_XU_LY");
+        tx.setGhichu("Đơn hàng thanh toán khi nhận hàng (COD).");
+        thanhToanRepository.save(tx);
+    }
+
+    // Giao thành công đồng nghĩa đã thu tiền COD: chốt giao dịch COD đang chờ
+    @Transactional
+    public void completePendingCod(DonHang dh) {
+        thanhToanRepository.findByMadonhangOrderByThoigianthanhtoanDescMathanhtoanDesc(dh.getMadonhang()).stream()
+                .filter(tx -> "COD".equals(tx.getPhuongthuc()) && "CHO_XU_LY".equals(tx.getTrangthai()))
+                .findFirst()
+                .ifPresent(tx -> {
+                    tx.setTrangthai("THANH_CONG");
+                    tx.setThoigianthanhtoan(LocalDateTime.now());
+                    thanhToanRepository.save(tx);
+                });
     }
 
     private String generateTransactionCode(String method, String maDon) {
@@ -161,17 +195,5 @@ public class ThanhToanSandboxService {
         res.put("thoigianthanhtoan", tx.getThoigianthanhtoan());
         res.put("idempotentReplay", idempotentReplay);
         return res;
-    }
-
-    private void assertOrderPaymentAccess(String authHeader, DonHang dh) {
-        if (dh.getManguoidung() == null) {
-            return;
-        }
-        NguoiDung caller = sessionService.resolveUser(authHeader)
-                .orElseThrow(() -> NghiepVuException.unauthorized("Vui lòng đăng nhập để thao tác thanh toán cho đơn hàng này."));
-        boolean isStaffOrAdmin = sessionService.hasRole(caller, "QUAN_TRI", "NHAN_VIEN");
-        if (!isStaffOrAdmin && !Objects.equals(dh.getManguoidung(), caller.getManguoidung())) {
-            throw NghiepVuException.forbidden("Bạn không có quyền thao tác hoặc tra cứu thanh toán của đơn hàng khác.");
-        }
     }
 }

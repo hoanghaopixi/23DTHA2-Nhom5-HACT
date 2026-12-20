@@ -8,11 +8,15 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 // HN5-1185: Máy trạng thái (State Machine) kiểm soát quy tắc chuyển trạng thái đơn hàng đa kênh
 @Service
 public class QuyTacTrangThaiDonHangService {
+    private static final String CANCEL_NOTE_PREFIX = "[Lý do hủy] ";
+    private static final String STAFF_NOTE_PREFIX = "[Ghi chú xử lý] ";
+
     private static final Set<String> KNOWN_STATUSES = Set.of(
             "CHO_XAC_NHAN", "DA_XAC_NHAN", "DANG_GIAO", "GIAO_THANH_CONG", "DA_HUY"
     );
@@ -66,9 +70,18 @@ public class QuyTacTrangThaiDonHangService {
             donHang.setTrangthaithanhtoan("DA_THANH_TOAN");
         }
         if (noteOrReason != null && !noteOrReason.isBlank()) {
-            donHang.setGhichu(noteOrReason.trim());
+            // HN5-1254: Nối thêm thay vì ghi đè để giữ ghi chú của khách
+            String prefix = "DA_HUY".equals(validatedTargetStatus) ? CANCEL_NOTE_PREFIX : STAFF_NOTE_PREFIX;
+            String existing = donHang.getGhichu();
+            donHang.setGhichu((existing == null || existing.isBlank() ? "" : existing.trim() + "\n")
+                    + prefix + noteOrReason.trim());
         }
         donHang.setNgaycapnhat(LocalDateTime.now());
+    }
+
+    public static Optional<String> extractCancelReason(String ghichu) {
+        int at = ghichu == null ? -1 : ghichu.lastIndexOf(CANCEL_NOTE_PREFIX);
+        return at < 0 ? Optional.empty() : Optional.of(ghichu.substring(at + CANCEL_NOTE_PREFIX.length()).trim());
     }
 
     public String formatStatusLabel(String status) {

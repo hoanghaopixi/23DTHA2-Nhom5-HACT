@@ -16,7 +16,8 @@ public interface DonHangRepository extends JpaRepository<DonHang, Long> {
     Optional<DonHang> findByMadonIgnoreCase(String madon);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT d FROM DonHang d WHERE UPPER(d.madon) = UPPER(:madon)")
+    // HN5-1249: So sánh trực tiếp để dùng index (collation đã không phân biệt hoa/thường); bọc UPPER() sẽ khóa cả bảng
+    @Query("SELECT d FROM DonHang d WHERE d.madon = :madon")
     Optional<DonHang> findByMadonForUpdate(@Param("madon") String madon);
 
     List<DonHang> findAllByOrderByNgaydatDesc();
@@ -28,7 +29,4 @@ public interface DonHangRepository extends JpaRepository<DonHang, Long> {
     Optional<DonHang> findByNguonbanAndMadonngoaiIgnoreCase(String nguonban, String madonngoai);
 
     boolean existsByNguonbanAndMadonngoaiIgnoreCase(String nguonban, String madonngoai);
-
-    @Query("SELECT d.madon FROM DonHang d WHERE d.madon LIKE 'HACT-%'")
-    List<String> findAllInternalOrderCodes();
 }

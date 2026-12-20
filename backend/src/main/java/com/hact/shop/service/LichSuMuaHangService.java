@@ -17,16 +17,19 @@ public class LichSuMuaHangService {
     private final BienTheSanPhamRepository bienTheRepository;
     private final KhuyenMaiRepository khuyenMaiRepository;
     private final SessionService sessionService;
+    private final QuyenTruyCapDonHangService quyenTruyCapService;
 
     public LichSuMuaHangService(
             DonHangRepository donHangRepository,
             BienTheSanPhamRepository bienTheRepository,
             KhuyenMaiRepository khuyenMaiRepository,
-            SessionService sessionService) {
+            SessionService sessionService,
+            QuyenTruyCapDonHangService quyenTruyCapService) {
         this.donHangRepository = donHangRepository;
         this.bienTheRepository = bienTheRepository;
         this.khuyenMaiRepository = khuyenMaiRepository;
         this.sessionService = sessionService;
+        this.quyenTruyCapService = quyenTruyCapService;
     }
 
     @Transactional(readOnly = true)
@@ -58,22 +61,11 @@ public class LichSuMuaHangService {
     }
 
     @Transactional(readOnly = true)
-    public DonHang getAuthorizedOrderByCode(String authHeader, String maDon) {
+    public DonHang getAuthorizedOrderByCode(String authHeader, String maTraCuu, String maDon) {
         DonHang dh = donHangRepository.findByMadonIgnoreCase(maDon.trim())
                 .orElseThrow(() -> NghiepVuException.notFound("Không tìm thấy đơn hàng " + maDon + "."));
 
-        Optional<NguoiDung> userOpt = sessionService.resolveUser(authHeader);
-        if (dh.getManguoidung() != null) {
-            // Đơn gắn với tài khoản cụ thể: bắt buộc đúng chủ đơn hoặc Nhân viên / Quản trị viên
-            if (userOpt.isEmpty()) {
-                throw NghiepVuException.unauthorized("Vui lòng đăng nhập để xem chi tiết đơn hàng này.");
-            }
-            NguoiDung caller = userOpt.get();
-            boolean isStaffOrAdmin = sessionService.hasRole(caller, "QUAN_TRI", "NHAN_VIEN");
-            if (!isStaffOrAdmin && !Objects.equals(dh.getManguoidung(), caller.getManguoidung())) {
-                throw NghiepVuException.forbidden("Bạn không có quyền truy cập đơn hàng của tài khoản khác.");
-            }
-        }
+        quyenTruyCapService.kiemTra(authHeader, maTraCuu, dh);
         return enrichSingleOrder(dh);
     }
 

@@ -6,7 +6,6 @@ import com.hact.shop.entity.DonHang;
 import com.hact.shop.entity.NguoiDung;
 import com.hact.shop.exception.NghiepVuException;
 import com.hact.shop.repository.BienTheSanPhamRepository;
-import com.hact.shop.repository.DonHangRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,7 +24,6 @@ public class TaoDonThuCongService {
             "CHUA_THANH_TOAN", "DA_THANH_TOAN"
     );
 
-    private final DonHangRepository donHangRepository;
     private final BienTheSanPhamRepository bienTheRepository;
     private final ChongTrungDonNgoaiService chongTrungService;
     private final MaDonHangService maDonHangService;
@@ -35,7 +33,6 @@ public class TaoDonThuCongService {
     private final SessionService sessionService;
 
     public TaoDonThuCongService(
-            DonHangRepository donHangRepository,
             BienTheSanPhamRepository bienTheRepository,
             ChongTrungDonNgoaiService chongTrungService,
             MaDonHangService maDonHangService,
@@ -43,7 +40,6 @@ public class TaoDonThuCongService {
             EmailTrangThaiDonHangService emailService,
             LichSuMuaHangService lichSuMuaHangService,
             SessionService sessionService) {
-        this.donHangRepository = donHangRepository;
         this.bienTheRepository = bienTheRepository;
         this.chongTrungService = chongTrungService;
         this.maDonHangService = maDonHangService;
@@ -164,7 +160,6 @@ public class TaoDonThuCongService {
         BigDecimal tongtien = tamtinh.subtract(tiengiam);
 
         DonHang dh = new DonHang();
-        dh.setMadon(maDonHangService.nextOrderCode());
         dh.setTenkhachhang(tenkhachhang);
         dh.setSodienthoai(sodienthoai);
         dh.setDiachigiaohang(diachi);
@@ -185,7 +180,7 @@ public class TaoDonThuCongService {
             dh.getChitiet().add(ct);
         }
 
-        DonHang saved = donHangRepository.saveAndFlush(dh);
+        DonHang saved = maDonHangService.saveWithNewCode(dh);
 
         // Nếu đơn thủ công được tạo thẳng ở trạng thái đã xác nhận trở lên, trừ tồn kho ngay trong cùng transaction
         if (tonKhoCoordinator.requiresImmediateDeduction(trangthaidon)) {
@@ -213,26 +208,26 @@ public class TaoDonThuCongService {
         if (rawItems instanceof List<?> list && !list.isEmpty()) {
             for (Object itemObj : list) {
                 if (!(itemObj instanceof Map<?, ?> itemMap)) continue;
-                BienTheSanPham bt = resolveVariant(itemMap.get("mabienthe"), itemMap.get("masku"));
+                Long variantId = resolveVariantId(itemMap.get("mabienthe"), itemMap.get("masku"));
                 int qty = parsePositiveQuantity(itemMap.get("soluong"));
-                map.merge(bt.getMabienthe(), qty, Integer::sum);
+                map.merge(variantId, qty, Integer::sum);
             }
             return map;
         }
         if (body.get("mabienthe") != null || body.get("masku") != null) {
-            BienTheSanPham bt = resolveVariant(body.get("mabienthe"), body.get("masku"));
+            Long variantId = resolveVariantId(body.get("mabienthe"), body.get("masku"));
             int qty = parsePositiveQuantity(body.get("soluong"));
-            map.put(bt.getMabienthe(), qty);
+            map.put(variantId, qty);
         }
         return map;
     }
 
-    private BienTheSanPham resolveVariant(Object mabientheObj, Object maskuObj) {
+    // Chỉ trả về khóa chính: nạp thực thể ở đây sẽ khiến bước FOR UPDATE dùng lại số tồn cũ
+    private Long resolveVariantId(Object mabientheObj, Object maskuObj) {
         if (mabientheObj != null && !mabientheObj.toString().isBlank()) {
             try {
                 long id = Long.parseLong(mabientheObj.toString().trim());
-                Optional<BienTheSanPham> byId = bienTheRepository.findById(id);
-                if (byId.isPresent()) return byId.get();
+                if (bienTheRepository.existsById(id)) return id;
             } catch (NumberFormatException ignored) {
                 // thử tìm tiếp theo masku
             }
@@ -241,7 +236,7 @@ public class TaoDonThuCongService {
         if (sku.isEmpty()) {
             throw NghiepVuException.badRequest("Dòng sản phẩm thiếu mã SKU hoặc mã biến thể.");
         }
-        return bienTheRepository.findByMaskuIgnoreCase(sku)
+        return bienTheRepository.findIdByMasku(sku)
                 .orElseThrow(() -> NghiepVuException.badRequest("Không tìm thấy mã SKU \"" + sku + "\" trong hệ thống."));
     }
 

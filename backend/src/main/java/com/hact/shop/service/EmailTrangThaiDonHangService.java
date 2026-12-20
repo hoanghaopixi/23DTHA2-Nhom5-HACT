@@ -145,7 +145,7 @@ public class EmailTrangThaiDonHangService {
             case "DANG_GIAO" -> "Kiện hàng của bạn đã được bàn giao cho đơn vị vận chuyển và đang trên đường giao đến địa chỉ nhận hàng.";
             case "GIAO_THANH_CONG" -> "Đơn hàng của bạn đã được giao thành công. HACT. hỗ trợ đổi trả trong 7 ngày với sản phẩm còn nguyên tem mác.";
             case "DA_HUY" -> "Đơn hàng của bạn đã chuyển sang trạng thái Đã hủy. Lý do: "
-                    + (dh.getGhichu() != null && !dh.getGhichu().isBlank() ? dh.getGhichu() : "Theo yêu cầu xử lý đơn hàng.");
+                    + QuyTacTrangThaiDonHangService.extractCancelReason(dh.getGhichu()).orElse("Theo yêu cầu xử lý đơn hàng.");
             default -> "Trạng thái đơn hàng của bạn vừa được cập nhật.";
         };
 

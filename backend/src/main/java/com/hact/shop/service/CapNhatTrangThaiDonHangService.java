@@ -1,5 +1,6 @@
 package com.hact.shop.service;
 
+import com.hact.shop.repository.KhuyenMaiRepository;
 import com.hact.shop.entity.DonHang;
 import com.hact.shop.entity.NguoiDung;
 import com.hact.shop.exception.NghiepVuException;
@@ -13,12 +14,16 @@ import java.util.Map;
 // HN5-1079: Dịch vụ cập nhật trạng thái đơn hàng đa kênh (phối hợp máy trạng thái, trừ/hoàn tồn kho nguyên tử & gửi email)
 @Service
 public class CapNhatTrangThaiDonHangService {
+    private static final int MAX_NOTE_LENGTH = 200;
+
     private final DonHangRepository donHangRepository;
     private final QuyTacTrangThaiDonHangService quyTacService;
     private final TonKhoDonHangCoordinator tonKhoCoordinator;
     private final EmailTrangThaiDonHangService emailService;
     private final LichSuMuaHangService lichSuMuaHangService;
     private final SessionService sessionService;
+    private final KhuyenMaiRepository khuyenMaiRepository;
+    private final ThanhToanSandboxService thanhToanService;
 
     public CapNhatTrangThaiDonHangService(
             DonHangRepository donHangRepository,
@@ -26,13 +31,17 @@ public class CapNhatTrangThaiDonHangService {
             TonKhoDonHangCoordinator tonKhoCoordinator,
             EmailTrangThaiDonHangService emailService,
             LichSuMuaHangService lichSuMuaHangService,
-            SessionService sessionService) {
+            SessionService sessionService,
+            KhuyenMaiRepository khuyenMaiRepository,
+            ThanhToanSandboxService thanhToanService) {
         this.donHangRepository = donHangRepository;
         this.quyTacService = quyTacService;
         this.tonKhoCoordinator = tonKhoCoordinator;
         this.emailService = emailService;
         this.lichSuMuaHangService = lichSuMuaHangService;
         this.sessionService = sessionService;
+        this.khuyenMaiRepository = khuyenMaiRepository;
+        this.thanhToanService = thanhToanService;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -48,6 +57,10 @@ public class CapNhatTrangThaiDonHangService {
         }
         if (maDon == null || maDon.isBlank()) {
             throw NghiepVuException.badRequest("Thiếu mã đơn hàng cần cập nhật.");
+        }
+
+        if (ghichu != null && ghichu.trim().length() > MAX_NOTE_LENGTH) {
+            throw NghiepVuException.badRequest("Ghi chú / lý do tối đa " + MAX_NOTE_LENGTH + " ký tự.");
         }
 
         // Khóa bi quan dòng đơn hàng để chống hai nhân viên xác nhận hoặc hủy cùng lúc
@@ -67,6 +80,10 @@ public class CapNhatTrangThaiDonHangService {
                     "Trừ tồn kho khi xác nhận đơn " + dh.getMadon()
             );
         } else if ("DA_HUY".equals(targetStatus)) {
+            // HN5-1255: Hoàn lượt mã giảm giá trước khi khóa SKU (cùng thứ tự khóa với lúc đặt hàng)
+            if (dh.getMakhuyenmai() != null) {
+                khuyenMaiRepository.restoreUsage(dh.getMakhuyenmai());
+            }
             String cancelNote = (ghichu != null && !ghichu.isBlank())
                     ? "Hoàn tồn kho khi hủy đơn " + dh.getMadon() + " (" + ghichu.trim() + ")"
                     : "Hoàn tồn kho khi hủy đơn " + dh.getMadon();
@@ -76,6 +93,11 @@ public class CapNhatTrangThaiDonHangService {
                     actor.getHoten(),
                     cancelNote
             );
+        }
+
+        if ("GIAO_THANH_CONG".equals(targetStatus)
+                && !"DA_THANH_TOAN".equalsIgnoreCase(dh.getTrangthaithanhtoan())) {
+            thanhToanService.completePendingCod(dh);
         }
 
         quyTacService.applyTransition(dh, targetStatus, ghichu);

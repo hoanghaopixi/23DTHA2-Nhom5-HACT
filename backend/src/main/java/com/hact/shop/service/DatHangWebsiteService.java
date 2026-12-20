@@ -17,7 +17,6 @@ import java.util.regex.Pattern;
 public class DatHangWebsiteService {
     private static final Pattern PHONE_PATTERN = Pattern.compile("^(0|\\+84)[0-9]{9,10}$");
 
-    private final DonHangRepository donHangRepository;
     private final BienTheSanPhamRepository bienTheRepository;
     private final KhuyenMaiRepository khuyenMaiRepository;
     private final GioHangRepository gioHangRepository;
@@ -26,9 +25,10 @@ public class DatHangWebsiteService {
     private final MaDonHangService maDonHangService;
     private final EmailTrangThaiDonHangService emailService;
     private final SessionService sessionService;
+    private final ThanhToanSandboxService thanhToanService;
+    private final QuyenTruyCapDonHangService quyenTruyCapService;
 
     public DatHangWebsiteService(
-            DonHangRepository donHangRepository,
             BienTheSanPhamRepository bienTheRepository,
             KhuyenMaiRepository khuyenMaiRepository,
             GioHangRepository gioHangRepository,
@@ -36,8 +36,9 @@ public class DatHangWebsiteService {
             GioHangXoaService gioHangXoaService,
             MaDonHangService maDonHangService,
             EmailTrangThaiDonHangService emailService,
-            SessionService sessionService) {
-        this.donHangRepository = donHangRepository;
+            SessionService sessionService,
+            ThanhToanSandboxService thanhToanService,
+            QuyenTruyCapDonHangService quyenTruyCapService) {
         this.bienTheRepository = bienTheRepository;
         this.khuyenMaiRepository = khuyenMaiRepository;
         this.gioHangRepository = gioHangRepository;
@@ -46,6 +47,8 @@ public class DatHangWebsiteService {
         this.maDonHangService = maDonHangService;
         this.emailService = emailService;
         this.sessionService = sessionService;
+        this.thanhToanService = thanhToanService;
+        this.quyenTruyCapService = quyenTruyCapService;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -72,13 +75,18 @@ public class DatHangWebsiteService {
             throw NghiepVuException.badRequest("Vui lòng nhập địa chỉ giao hàng chi tiết.");
         }
 
+        if (!thanhToanService.isValidMethod(phuongThuc)) {
+            throw NghiepVuException.badRequest(
+                    "Phương thức thanh toán không hợp lệ (chỉ hỗ trợ COD, SANDBOX_CHUYEN_KHOAN, SANDBOX_THE).");
+        }
+
         List<Map<String, Object>> requestedLines = extractOrderLines(body, userOpt.orElse(null));
         if (requestedLines.isEmpty()) {
             throw NghiepVuException.badRequest("Giỏ hàng đang trống, không thể tạo đơn hàng.");
         }
 
-        // Gộp các dòng trùng SKU trong cùng request trước khi đối chiếu tồn kho
-        Map<Long, Integer> mergedQtyByVariantId = new LinkedHashMap<>();
+        // Gộp các dòng trùng SKU; sắp theo mabienthe tăng dần, cùng thứ tự khóa với lúc xác nhận đơn để tránh deadlock
+        Map<Long, Integer> mergedQtyByVariantId = new TreeMap<>();
         Map<Long, BienTheSanPham> variantCache = new LinkedHashMap<>();
         for (Map<String, Object> rawLine : requestedLines) {
             BienTheSanPham bt = resolveVariant(rawLine);
@@ -156,8 +164,12 @@ public class DatHangWebsiteService {
             dh.getChitiet().add(ct);
         }
 
-        DonHang saved = donHangRepository.saveAndFlush(dh);
+        DonHang saved = maDonHangService.saveWithNewCode(dh);
         saved.setMagiamgia(appliedCode);
+
+        if ("COD".equals(phuongThuc)) {
+            thanhToanService.recordCodOnPlacement(saved);
+        }
 
         // Xóa giỏ hàng CSDL của khách sau khi đặt đơn thành công
         userOpt.ifPresent(u -> gioHangXoaService.clearCartByUserId(u.getManguoidung()));
@@ -173,11 +185,14 @@ public class DatHangWebsiteService {
         response.put("trangthaithanhtoan", saved.getTrangthaithanhtoan());
         response.put("tongtien", saved.getTongtien());
         response.put("donHang", saved);
+        if (saved.getManguoidung() == null) {
+            response.put("maTraCuu", quyenTruyCapService.taoMaTraCuu(saved));
+        }
         return response;
     }
 
     private KhuyenMai validateAndConsumeVoucher(String code, BigDecimal subtotal) {
-        KhuyenMai km = khuyenMaiRepository.findByMagiamgiaIgnoreCase(code)
+        KhuyenMai km = khuyenMaiRepository.findByMagiamgiaForUpdate(code)
                 .orElseThrow(() -> NghiepVuException.badRequest("Mã giảm giá '" + code + "' không tồn tại."));
         LocalDateTime now = LocalDateTime.now();
         if (!"HOAT_DONG".equalsIgnoreCase(km.getTrangthai())) {
