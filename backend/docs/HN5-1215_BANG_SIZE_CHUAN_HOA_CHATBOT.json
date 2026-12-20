@@ -1,0 +1,367 @@
+{
+  "metadata": {
+    "maTaskJira": "HN5-1215",
+    "tenTaiLieu": "Bảng size chuẩn hóa theo nhóm hàng cho Chatbot AI (HACT.)",
+    "phienBan": "1.0",
+    "nguonDuLieuCSDL": "backend/database/qldacntt_schema_and_seed.sql",
+    "doiTuongApDung": "Thời trang công sở & tối giản HACT. (4 danh mục, 50 mẫu sản phẩm)",
+    "donVi": {
+      "chieuCao": "cm",
+      "canNang": "kg",
+      "soDo": "cm"
+    },
+    "saiSoChoPhepCm": 1.5
+  },
+  "quyTacTuVanChatbot": {
+    "thuTuUuTienTraCuu": [
+      "1. Nếu khách cung cấp số đo cơ thể trực tiếp (ngực, eo, mông), ưu tiên đối chiếu theo số đo chuẩn của nhóm hàng trước chiều cao/cân nặng.",
+      "2. Nếu khách chỉ cung cấp chiều cao và cân nặng, đối chiếu đồng thời cả hai khoảng; trường hợp chiều cao và cân nặng rơi vào 2 size khác nhau, ưu tiên chọn size lớn hơn để đảm bảo thoải mái.",
+      "3. Với áo sơ mi/áo thun: ưu tiên số đo Vòng ngực; với quần công sở: ưu tiên số đo Vòng eo & Vòng mông; với chân váy chữ A/xếp ly: ưu tiên Vòng eo; với chân váy bút chì: ưu tiên số đo lớn hơn giữa Vòng eo và Vòng mông.",
+      "4. Sau khi xác định size phù hợp, Chatbot AI cần kiểm tra tồn kho thực tế trong bảng `bienthesanpham` (trạng thái `DANG_BAN` và `soluongton > 0`) trước khi xác nhận có sẵn hàng."
+    ],
+    "quyTacNgoaiNguong": {
+      "duoiSizeS": "Nếu khách thấp dưới 150cm hoặc nhẹ hơn 42kg hoặc số đo nhỏ hơn ngưỡng S > 2cm: gợi ý size S đối với dáng suông/ôm nhẹ và lưu ý có thể cần chỉnh sửa nhẹ; đề nghị chuyển nhân viên tư vấn nếu cần.",
+      "vuotSizeL": "Hiện danh mục chuẩn HACT. có 3 size S, M, L. Nếu khách cao trên 172cm, nặng trên 66kg hoặc số đo vượt ngưỡng L > 2cm: thông báo rõ hệ thống hiện chưa có size XL, gợi ý các mẫu dáng rộng (SM06, AT06, QU03, QU10) nếu số đo chênh lệch nhỏ, hoặc chuyển tiếp sang nhân viên CSKH (`POST /api/chatbot/chuyen-nhan-vien`)."
+    },
+    "thongTinBoTro": {
+      "chinhSachDoiTra": "Miễn phí đổi trả trong vòng 7 ngày đối với sản phẩm còn nguyên tem mác, chưa qua sử dụng.",
+      "chinhSachGiaoHang": "Giao hàng toàn quốc từ 2-4 ngày làm việc."
+    }
+  },
+  "nhomHang": [
+    {
+      "madanhmuc": 1,
+      "tendanhmuc": "Áo sơ mi",
+      "duongdan": "ao-so-mi",
+      "tienToMaMau": "SM",
+      "tongSoSanPham": 13,
+      "tuKhoaNhanDien": [
+        "áo sơ mi",
+        "sơ mi",
+        "somi",
+        "poplin",
+        "linen",
+        "sọc nhỏ",
+        "cổ đứng",
+        "vải đũi",
+        "kẻ ô",
+        "túi hộp",
+        "SM"
+      ],
+      "bangSizeGocCSDL": "Size S: Ngực 84 · Eo 66 | Size M: Ngực 88 · Eo 70 | Size L: Ngực 92 · Eo 74",
+      "chiSoUuTien": ["nguc", "eo", "canNang", "chieuCao"],
+      "danhSachMaMau": [
+        "SM01", "SM02", "SM03", "SM04", "SM05", "SM06", "SM07",
+        "SM08", "SM09", "SM10", "SM11", "SM12", "SM13"
+      ],
+      "bangSize": [
+        {
+          "size": "S",
+          "chieuCaoCm": { "min": 150, "max": 158 },
+          "canNangKg": { "min": 42, "max": 48 },
+          "soDoCm": {
+            "nguc": { "min": 80, "max": 84, "chuanCSDL": 84 },
+            "eo": { "min": 62, "max": 66, "chuanCSDL": 66 },
+            "rongVai": { "min": 36, "max": 37 },
+            "daiAo": 62
+          },
+          "moTaPhuHop": "Phù hợp vóc dáng nhỏ nhắn, mặc vừa vặn phom công sở chuẩn."
+        },
+        {
+          "size": "M",
+          "chieuCaoCm": { "min": 156, "max": 164 },
+          "canNangKg": { "min": 49, "max": 55 },
+          "soDoCm": {
+            "nguc": { "min": 85, "max": 88, "chuanCSDL": 88 },
+            "eo": { "min": 67, "max": 70, "chuanCSDL": 70 },
+            "rongVai": { "min": 37.5, "max": 38.5 },
+            "daiAo": 64
+          },
+          "moTaPhuHop": "Phù hợp vóc dáng trung bình, phổ biến nhất tại HACT."
+        },
+        {
+          "size": "L",
+          "chieuCaoCm": { "min": 162, "max": 170 },
+          "canNangKg": { "min": 56, "max": 63 },
+          "soDoCm": {
+            "nguc": { "min": 89, "max": 92, "chuanCSDL": 92 },
+            "eo": { "min": 71, "max": 74, "chuanCSDL": 74 },
+            "rongVai": { "min": 39, "max": 40 },
+            "daiAo": 66
+          },
+          "moTaPhuHop": "Phù hợp vóc dáng cao hoặc khách thích mặc rộng rãi, thoải mái vai và ngực."
+        }
+      ],
+      "luuYTheoMau": [
+        {
+          "maMau": ["SM06"],
+          "tenMau": "Áo sơ mi dáng rộng",
+          "dieuChinhSize": "Phom oversize rộng sẵn; khách thích mặc gọn có thể cân nhắc lùi 1 size nếu ở sát ngưỡng dưới."
+        },
+        {
+          "maMau": ["SM02", "SM07"],
+          "tenMau": "Áo sơ mi linen / Áo sơ mi vải đũi",
+          "dieuChinhSize": "Chất vải sợi tự nhiên không co giãn; nếu khách ở ranh giới giữa 2 size hoặc vai rộng, khuyên chọn size lớn hơn."
+        }
+      ]
+    },
+    {
+      "madanhmuc": 2,
+      "tendanhmuc": "Áo thun",
+      "duongdan": "ao-thun",
+      "tienToMaMau": "AT",
+      "tongSoSanPham": 13,
+      "tuKhoaNhanDien": [
+        "áo thun",
+        "thun",
+        "t-shirt",
+        "cổ tròn",
+        "gân mịn",
+        "cổ thuyền",
+        "cổ chữ V",
+        "dệt kim",
+        "cổ vuông",
+        "sọc ngang",
+        "AT"
+      ],
+      "bangSizeGocCSDL": "Size S: Ngực 86 · Dài 60 | Size M: Ngực 90 · Dài 62 | Size L: Ngực 94 · Dài 64",
+      "chiSoUuTien": ["nguc", "canNang", "chieuCao", "daiAo"],
+      "danhSachMaMau": [
+        "AT01", "AT02", "AT03", "AT04", "AT05", "AT06", "AT07",
+        "AT08", "AT09", "AT10", "AT11", "AT12", "AT13"
+      ],
+      "bangSize": [
+        {
+          "size": "S",
+          "chieuCaoCm": { "min": 150, "max": 158 },
+          "canNangKg": { "min": 42, "max": 49 },
+          "soDoCm": {
+            "nguc": { "min": 82, "max": 86, "chuanCSDL": 86 },
+            "eo": { "min": 62, "max": 68 },
+            "rongVai": { "min": 37, "max": 38.5 },
+            "daiAo": { "chuanCSDL": 60 }
+          },
+          "moTaPhuHop": "Phom gọn gàng, dễ sơ vin với quần tây hoặc chân váy."
+        },
+        {
+          "size": "M",
+          "chieuCaoCm": { "min": 157, "max": 165 },
+          "canNangKg": { "min": 50, "max": 57 },
+          "soDoCm": {
+            "nguc": { "min": 87, "max": 90, "chuanCSDL": 90 },
+            "eo": { "min": 69, "max": 74 },
+            "rongVai": { "min": 39, "max": 40.5 },
+            "daiAo": { "chuanCSDL": 62 }
+          },
+          "moTaPhuHop": "Phom tiêu chuẩn thoải mái cho mặc hằng ngày."
+        },
+        {
+          "size": "L",
+          "chieuCaoCm": { "min": 163, "max": 172 },
+          "canNangKg": { "min": 58, "max": 66 },
+          "soDoCm": {
+            "nguc": { "min": 91, "max": 94, "chuanCSDL": 94 },
+            "eo": { "min": 75, "max": 80 },
+            "rongVai": { "min": 41, "max": 42.5 },
+            "daiAo": { "chuanCSDL": 64 }
+          },
+          "moTaPhuHop": "Phù hợp khách cao hoặc thích dáng suông rộng thoáng mát."
+        }
+      ],
+      "luuYTheoMau": [
+        {
+          "maMau": ["AT03", "AT08", "AT09"],
+          "tenMau": "Áo thun gân mịn / dệt kim / cổ vuông",
+          "dieuChinhSize": "Chất rib/dệt kim ôm nhẹ co giãn tốt; nếu khách không thích mặc ôm sát cơ thể, khuyên tăng 1 size."
+        },
+        {
+          "maMau": ["AT05", "AT06"],
+          "tenMau": "Áo thun tay lỡ / Áo thun dáng rộng",
+          "dieuChinhSize": "Phom rộng thoải mái, giữ đúng size theo chiều cao và cân nặng."
+        }
+      ]
+    },
+    {
+      "madanhmuc": 3,
+      "tendanhmuc": "Quần công sở",
+      "duongdan": "quan-cong-so",
+      "tienToMaMau": "QU",
+      "tongSoSanPham": 12,
+      "tuKhoaNhanDien": [
+        "quần công sở",
+        "quần tây",
+        "quần",
+        "ly suông",
+        "ống đứng",
+        "ống rộng",
+        "ống côn",
+        "quần linen",
+        "quần jeans",
+        "cạp cao",
+        "cạp chun",
+        "ống loe",
+        "QU"
+      ],
+      "bangSizeGocCSDL": "Size S: Eo 66 · Mông 90 | Size M: Eo 70 · Mông 94 | Size L: Eo 74 · Mông 98",
+      "chiSoUuTien": ["eo", "mong", "canNang", "chieuCao"],
+      "danhSachMaMau": [
+        "QU01", "QU02", "QU03", "QU04", "QU05", "QU06",
+        "QU07", "QU08", "QU09", "QU10", "QU11", "QU12"
+      ],
+      "bangSize": [
+        {
+          "size": "S",
+          "chieuCaoCm": { "min": 150, "max": 158 },
+          "canNangKg": { "min": 42, "max": 48 },
+          "soDoCm": {
+            "eo": { "min": 62, "max": 66, "chuanCSDL": 66 },
+            "mong": { "min": 86, "max": 90, "chuanCSDL": 90 },
+            "vongDui": { "min": 50, "max": 52 },
+            "daiQuan": 94
+          },
+          "moTaPhuHop": "Ôm gọn vòng eo 62–66cm, chiều dài ống chuẩn không cần cắt gấu với chiều cao 1m53–1m58."
+        },
+        {
+          "size": "M",
+          "chieuCaoCm": { "min": 157, "max": 165 },
+          "canNangKg": { "min": 49, "max": 55 },
+          "soDoCm": {
+            "eo": { "min": 67, "max": 70, "chuanCSDL": 70 },
+            "mong": { "min": 91, "max": 94, "chuanCSDL": 94 },
+            "vongDui": { "min": 53, "max": 55 },
+            "daiQuan": 96
+          },
+          "moTaPhuHop": "Phom công sở tiêu chuẩn cho vòng eo 67–70cm, tôn dáng thẳng chân."
+        },
+        {
+          "size": "L",
+          "chieuCaoCm": { "min": 163, "max": 171 },
+          "canNangKg": { "min": 56, "max": 63 },
+          "soDoCm": {
+            "eo": { "min": 71, "max": 74, "chuanCSDL": 74 },
+            "mong": { "min": 95, "max": 98, "chuanCSDL": 98 },
+            "vongDui": { "min": 56, "max": 58 },
+            "daiQuan": 98
+          },
+          "moTaPhuHop": "Thoải mái phần hông và đùi cho vòng eo 71–74cm."
+        }
+      ],
+      "luuYTheoMau": [
+        {
+          "maMau": ["QU10"],
+          "tenMau": "Quần cạp chun",
+          "dieuChinhSize": "Có cạp chun sau lưng co giãn thêm 2–3cm, linh hoạt khi số đo eo nằm sát ngưỡng trên."
+        },
+        {
+          "maMau": ["QU04", "QU06", "QU12"],
+          "tenMau": "Quần ống côn / Quần jeans nhẹ / Quần vải chéo",
+          "dieuChinhSize": "Phom đứng và ôm phần đùi hơn; nếu đùi lớn hoặc số đo giữa 2 size, khuyên tăng 1 size."
+        },
+        {
+          "maMau": ["QU01", "QU03"],
+          "tenMau": "Quần ly suông / Quần ống rộng",
+          "dieuChinhSize": "Ống rộng che khuyết điểm đùi tốt, ưu tiên chọn chuẩn theo vòng eo."
+        }
+      ]
+    },
+    {
+      "madanhmuc": 4,
+      "tendanhmuc": "Chân váy",
+      "duongdan": "chan-vay",
+      "tienToMaMau": "VA",
+      "tongSoSanPham": 12,
+      "tuKhoaNhanDien": [
+        "chân váy",
+        "váy",
+        "chữ A",
+        "xếp ly",
+        "lụa mờ",
+        "bút chì",
+        "dáng quấn",
+        "xẻ trước",
+        "midi",
+        "túi ẩn",
+        "VA"
+      ],
+      "bangSizeGocCSDL": "Size S: Eo 64 · Dài 70 | Size M: Eo 68 · Dài 72 | Size L: Eo 72 · Dài 74",
+      "chiSoUuTien": ["eo", "mong", "canNang", "chieuCao"],
+      "danhSachMaMau": [
+        "VA01", "VA02", "VA03", "VA04", "VA05", "VA06",
+        "VA07", "VA08", "VA09", "VA10", "VA11", "VA12"
+      ],
+      "bangSize": [
+        {
+          "size": "S",
+          "chieuCaoCm": { "min": 150, "max": 158 },
+          "canNangKg": { "min": 42, "max": 48 },
+          "soDoCm": {
+            "eo": { "min": 60, "max": 64, "chuanCSDL": 64 },
+            "mong": { "min": 86, "max": 90 },
+            "daiVay": { "chuanCSDL": 70 }
+          },
+          "moTaPhuHop": "Chiều dài 70cm qua gối thanh lịch, ôm chuẩn vòng eo 60–64cm."
+        },
+        {
+          "size": "M",
+          "chieuCaoCm": { "min": 157, "max": 165 },
+          "canNangKg": { "min": 49, "max": 55 },
+          "soDoCm": {
+            "eo": { "min": 65, "max": 68, "chuanCSDL": 68 },
+            "mong": { "min": 91, "max": 94 },
+            "daiVay": { "chuanCSDL": 72 }
+          },
+          "moTaPhuHop": "Chiều dài 72cm chuẩn công sở, phù hợp vòng eo 65–68cm."
+        },
+        {
+          "size": "L",
+          "chieuCaoCm": { "min": 163, "max": 171 },
+          "canNangKg": { "min": 56, "max": 63 },
+          "soDoCm": {
+            "eo": { "min": 69, "max": 72, "chuanCSDL": 72 },
+            "mong": { "min": 95, "max": 98 },
+            "daiVay": { "chuanCSDL": 74 }
+          },
+          "moTaPhuHop": "Chiều dài 74cm tôn dáng, phù hợp vòng eo 69–72cm."
+        }
+      ],
+      "luuYTheoMau": [
+        {
+          "maMau": ["VA04", "VA09"],
+          "tenMau": "Váy dáng bút chì / Váy xẻ trước",
+          "dieuChinhSize": "Dáng ôm hông và mông; đối chiếu cả vòng eo và vòng mông, nếu lệch nhau thì chọn theo số đo lớn hơn."
+        },
+        {
+          "maMau": ["VA01", "VA02", "VA10", "VA12"],
+          "tenMau": "Váy chữ A / Váy xếp ly / Váy midi / Váy dáng dài",
+          "dieuChinhSize": "Tùng váy xòe rộng thoải mái phần hông/mông, ưu tiên chọn chuẩn theo số đo vòng eo."
+        }
+      ]
+    }
+  ],
+  "kichBanMauChatbot": [
+    {
+      "cauHoiKhach": "Mình cao 1m60 nặng 52kg thì mặc áo sơ mi poplin size nào vừa shop?",
+      "ketQuaTraCuu": {
+        "nhomHang": "Áo sơ mi",
+        "sizeDeXuat": "M"
+      },
+      "cauTraLoiMau": "Dạ với chiều cao 1m60 và cân nặng 52kg, bạn mặc Áo sơ mi poplin (SM01) size M (Ngực 88cm · Eo 70cm) là vừa vặn và thoải mái nhất ạ. Bạn muốn kiểm tra màu Trắng hay màu Hồng để mình xem tồn kho giúp bạn nhé!"
+    },
+    {
+      "cauHoiKhach": "Eo mình 67cm, mông 95cm muốn mua váy dáng bút chì VA04 thì lấy M hay L?",
+      "ketQuaTraCuu": {
+        "nhomHang": "Chân váy",
+        "sizeDeXuat": "L"
+      },
+      "cauTraLoiMau": "Dạ Váy dáng bút chì (VA04) có phom ôm phần hông/mông. Với vòng eo 67cm (size M) nhưng vòng mông 95cm (ngưỡng size L), HACT. khuyên bạn chọn size L để ngồi và di chuyển thoải mái hơn ạ. Nếu cần đổi size sau khi nhận, shop hỗ trợ miễn phí trong 7 ngày."
+    },
+    {
+      "cauHoiKhach": "Mình cao 1m68 nặng 68kg có mặc vừa quần công sở không?",
+      "ketQuaTraCuu": {
+        "nhomHang": "Quần công sở",
+        "sizeDeXuat": "CHUYEN_NHAN_VIEN"
+      },
+      "cauTraLoiMau": "Dạ hiện Quần công sở HACT. có 3 size S, M, L (size L phù hợp tối đa khoảng 63kg, eo 74cm, mông 98cm). Để đảm bảo mặc đẹp nhất, bạn cho mình xin số đo vòng eo/mông hoặc mình kết nối nhân viên tư vấn các mẫu cạp chun co giãn (QU10) cho bạn nhé!"
+    }
+  ]
+}
