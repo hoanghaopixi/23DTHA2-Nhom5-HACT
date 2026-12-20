@@ -49,12 +49,11 @@ export default function PaymentResultPage() {
 
   const navState = location.state || {};
   const queryOrderCode = searchParams.get('maDon') || navState.maDon || '';
-  const queryStatus = normalizePaymentOutcome(
-    searchParams.get('trangThai') || searchParams.get('ketQua') || navState.trangThai || ''
-  );
-  const queryTxCode = searchParams.get('maGiaoDich') || navState.maGiaoDich || '';
-  const queryMethod = searchParams.get('phuongThuc') || navState.phuongThuc || '';
-  const queryReason = searchParams.get('lyDo') || navState.lyDo || '';
+  // HN5-1251: URL chỉ cung cấp mã đơn. Kết quả thanh toán lấy từ API, navState chỉ dùng tạm trong lúc chờ tải
+  const queryStatus = normalizePaymentOutcome(navState.trangThai || '');
+  const queryTxCode = navState.maGiaoDich || '';
+  const queryMethod = navState.phuongThuc || '';
+  const queryReason = navState.lyDo || '';
 
   const [orderData, setOrderData] = useState(navState.orderSnapshot || null);
   const [loadingOrder, setLoadingOrder] = useState(Boolean(queryOrderCode));
@@ -90,9 +89,7 @@ export default function PaymentResultPage() {
         if (cancelled) return;
         const mapped = mapApiOrderToUi(raw);
         setOrderData(mapped);
-        if (!queryStatus) {
-          setStatusOverride(normalizePaymentOutcome(mapped.rawPaymentStatus));
-        }
+        setStatusOverride(normalizePaymentOutcome(mapped.rawPaymentStatus));
       })
       .catch((err) => {
         if (cancelled) return;
@@ -118,12 +115,10 @@ export default function PaymentResultPage() {
     apiGetOrderPayment(queryOrderCode)
       .then((payInfo) => {
         if (cancelled || !payInfo) return;
-        if (!queryTxCode && payInfo.magiaodich) setTxCodeOverride(payInfo.magiaodich);
-        if (!queryMethod && payInfo.phuongthuc) setMethodOverride(payInfo.phuongthuc);
-        if (!queryStatus && payInfo.trangthai) {
-          const norm = normalizePaymentOutcome(payInfo.trangthai);
-          if (norm) setStatusOverride(norm);
-        }
+        if (payInfo.magiaodich) setTxCodeOverride(payInfo.magiaodich);
+        if (payInfo.phuongthuc) setMethodOverride(payInfo.phuongthuc);
+        const norm = normalizePaymentOutcome(payInfo.trangthaithanhtoan);
+        if (norm) setStatusOverride(norm);
       })
       .catch(() => {});
 
@@ -138,9 +133,7 @@ export default function PaymentResultPage() {
     '';
 
   const displayAmount =
-    Number(searchParams.get('soTien')) ||
-    Number(navState.soTien) ||
-    Number(orderData?.total || 0);
+    Number(orderData?.total) || Number(navState.soTien) || 0;
 
   const handleLookup = (e) => {
     e.preventDefault();
@@ -255,7 +248,7 @@ export default function PaymentResultPage() {
 
           {noticeMsg && <div className="notice-success-bar">{noticeMsg}</div>}
 
-          {!queryOrderCode && !effectiveOutcome ? (
+          {!loadingOrder && !effectiveOutcome ? (
             <div className="white-card">
               <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 700 }}>
                 Tra cứu trạng thái thanh toán đơn hàng

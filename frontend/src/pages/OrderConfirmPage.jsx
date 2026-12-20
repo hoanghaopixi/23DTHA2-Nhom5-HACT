@@ -13,7 +13,12 @@ import {
 } from 'lucide-react';
 import StoreLayout from '../components/StoreLayout';
 import { formatVND } from '../utils/format';
-import { apiApplyVoucher, apiPlaceOrder, apiSandboxPayment } from '../services/api';
+import {
+  apiApplyVoucher,
+  apiPlaceOrder,
+  apiSandboxPayment,
+  saveGuestOrderToken,
+} from '../services/api';
 import {
   PAYMENT_METHODS,
   VN_PHONE_REGEX,
@@ -173,6 +178,7 @@ export default function OrderConfirmPage() {
       const orderRes = await apiPlaceOrder(payload);
       const createdOrder = orderRes.donHang || orderRes.order || orderRes;
       const orderCode = createdOrder.madon || orderRes.madon || '';
+      saveGuestOrderToken(orderCode, orderRes.maTraCuu);
       let paymentStatus =
         orderRes.trangthaithanhtoan ||
         createdOrder.trangthaithanhtoan ||
@@ -215,12 +221,7 @@ export default function OrderConfirmPage() {
           ? 'THAT_BAI'
           : 'CHO_XU_LY';
 
-      const qs = new URLSearchParams({
-        maDon: orderCode,
-        trangThai: mappedResultStatus,
-        phuongThuc: phuongthucthanhtoan,
-        ...(transactionCode ? { maGiaoDich: transactionCode } : {}),
-      });
+      const qs = new URLSearchParams({ maDon: orderCode });
 
       navigate(`/ket-qua-thanh-toan?${qs.toString()}`, {
         replace: true,

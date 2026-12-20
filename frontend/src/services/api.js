@@ -5,20 +5,49 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8081
 async function request(path, options = {}) {
   const token = localStorage.getItem('hact_token');
   const res = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers || {}),
     },
-    ...options,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(data.message || `API lỗi ${res.status}: ${path}`);
     err.status = res.status;
+    err.hasServerMessage = Boolean(data.message);
     throw err;
   }
   return data;
+}
+
+// HN5-1247: Khách vãng lai giữ mã tra cứu của đơn vừa đặt trong phiên trình duyệt để xem / thanh toán lại đơn đó
+const GUEST_ORDER_STORAGE_KEY = 'hact_guest_order_tokens';
+
+function loadGuestOrderTokens() {
+  try {
+    return JSON.parse(sessionStorage.getItem(GUEST_ORDER_STORAGE_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveGuestOrderToken(maDon, maTraCuu) {
+  if (!maDon || !maTraCuu) return;
+  try {
+    sessionStorage.setItem(
+      GUEST_ORDER_STORAGE_KEY,
+      JSON.stringify({ ...loadGuestOrderTokens(), [maDon.toUpperCase()]: maTraCuu })
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function guestOrderHeaders(maDon) {
+  const token = loadGuestOrderTokens()[String(maDon || '').trim().toUpperCase()];
+  return token ? { 'X-Ma-Tra-Cuu': token } : {};
 }
 
 // ===== Sprint 3: Auth, Hồ sơ & Quản lý tài khoản (YC01) =====
@@ -155,12 +184,15 @@ export function apiPlaceOrder(payload) {
 export function apiSandboxPayment(payload) {
   return request('/thanh-toan/sandbox', {
     method: 'POST',
+    headers: guestOrderHeaders(payload.madon),
     body: JSON.stringify(payload),
   });
 }
 
 export function apiGetOrderPayment(maDon) {
-  return request(`/thanh-toan/${encodeURIComponent(maDon)}`);
+  return request(`/thanh-toan/${encodeURIComponent(maDon)}`, {
+    headers: guestOrderHeaders(maDon),
+  });
 }
 
 // HN5-1193 & HN5-1081: Lịch sử mua hàng cá nhân & thông báo trạng thái đơn
@@ -312,7 +344,9 @@ export function fetchOrders() {
 }
 
 export function fetchOrderByCode(maDon) {
-  return request(`/don-hang/${encodeURIComponent(maDon)}`);
+  return request(`/don-hang/${encodeURIComponent(maDon)}`, {
+    headers: guestOrderHeaders(maDon),
+  });
 }
 
 // Chuẩn hóa dữ liệu SanPham từ MySQL/Spring Boot sang cấu trúc hiển thị UI

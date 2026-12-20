@@ -110,9 +110,13 @@ export function getChannelLabel(raw) {
   return found ? found.label : raw || 'Website';
 }
 
+// HN5-1252: 404 kèm thông báo nghiệp vụ (VD: mã giảm giá không tồn tại) không phải là thiếu endpoint
 export function isMissingEndpointError(err) {
   return Boolean(
-    err && (err.status === 404 || err.status === 405 || err.status === 501)
+    err &&
+      ((err.status === 404 && !err.hasServerMessage) ||
+        err.status === 405 ||
+        err.status === 501)
   );
 }
 
@@ -128,10 +132,15 @@ export function parseCsvRows(csvText) {
   const lines = String(csvText || '')
     .replace(/^\uFEFF/, '')
     .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
+    .filter((l) => l.trim());
 
   if (lines.length === 0) return { headers: [], rows: [] };
+
+  // HN5-1261: Nhận diện dấu phân cách giống Backend (phẩy, tab, chấm phẩy)
+  const countOf = (ch) => lines[0].split(ch).length - 1;
+  const delimiter = [',', '\t', ';'].reduce((best, ch) =>
+    countOf(ch) > countOf(best) ? ch : best
+  );
 
   const parseLine = (line) => {
     const cells = [];
@@ -146,7 +155,7 @@ export function parseCsvRows(csvText) {
         } else {
           inQuotes = !inQuotes;
         }
-      } else if (ch === ',' && !inQuotes) {
+      } else if (ch === delimiter && !inQuotes) {
         cells.push(current.trim());
         current = '';
       } else {
