@@ -9,9 +9,24 @@ import { useStore } from '../context/StoreContext';
 const PREVIEW_IMAGES = [
   '/images/ao-somi-poplin-hong.png',
   '/images/ao-somi-poplin-trang.png',
+  '/images/ao-somi-linen-be.jpg',
+  '/images/ao-somi-soc-nho.jpg',
+  '/images/ao-somi-co-dung.jpg',
   '/images/ao-thun-cotton-thanchi.png',
+  '/images/ao-thun-co-tron-trang.jpg',
+  '/images/ao-thun-gan-min-be.jpg',
+  '/images/ao-thun-soc-ngang.jpg',
+  '/images/ao-thun-co-thuyen-den.jpg',
   '/images/quan-ly-suong-den.png',
+  '/images/quan-ong-dung-xam.jpg',
+  '/images/quan-ong-rong-kem.jpg',
+  '/images/quan-linen-be.jpg',
+  '/images/quan-jeans-nhe-xanh.jpg',
   '/images/vay-chu-a-den.png',
+  '/images/vay-xep-ly-be.jpg',
+  '/images/vay-lua-mo-champagne.jpg',
+  '/images/vay-but-chi-xam.jpg',
+  '/images/vay-ke-o-cong-so.jpg',
 ];
 
 export default function AdminProductEditPage() {
