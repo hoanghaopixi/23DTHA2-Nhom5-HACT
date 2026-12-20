@@ -25,6 +25,9 @@ public class ChiTietDonHang {
     private BigDecimal dongia;
     private BigDecimal thanhtien;
 
+    @Transient
+    private String hinhanh;
+
     public Long getMachitietdonhang() { return machitietdonhang; }
     public void setMachitietdonhang(Long machitietdonhang) { this.machitietdonhang = machitietdonhang; }
     public DonHang getDonhang() { return donhang; }
@@ -45,4 +48,6 @@ public class ChiTietDonHang {
     public void setDongia(BigDecimal dongia) { this.dongia = dongia; }
     public BigDecimal getThanhtien() { return thanhtien; }
     public void setThanhtien(BigDecimal thanhtien) { this.thanhtien = thanhtien; }
+    public String getHinhanh() { return hinhanh; }
+    public void setHinhanh(String hinhanh) { this.hinhanh = hinhanh; }
 }
