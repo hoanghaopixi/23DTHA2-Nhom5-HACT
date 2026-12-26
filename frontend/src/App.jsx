@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { StoreProvider } from './context/StoreContext';
+import { ChatbotProvider } from './context/ChatbotContext';
 import { RequireAuth } from './components/ProtectedRoute';
 import HomePage from './pages/HomePage';
 import CatalogPage from './pages/CatalogPage';
@@ -30,6 +31,7 @@ import AdminPendingWebOrdersPage from './pages/AdminPendingWebOrdersPage';
 import AdminManualOrderPage from './pages/AdminManualOrderPage';
 import AdminImportOrdersPage from './pages/AdminImportOrdersPage';
 import AdminImportOrderResultPage from './pages/AdminImportOrderResultPage';
+import AdminConversationsPage from './pages/AdminConversationsPage';
 
 function ScrollToTop() {
   const { pathname, search } = useLocation();
@@ -195,6 +197,16 @@ function AnimatedRoutes() {
           }
         />
         <Route
+          path="/quan-tri/hoi-thoai"
+          element={
+            <RequireAuth allowedRoles={['QUAN_TRI', 'NHAN_VIEN']} loginPath="/quan-tri/dang-nhap">
+              <AdminConversationsPage />
+            </RequireAuth>
+          }
+        />
+        {/* Đường dẫn xem trước Frontend Mock khi chưa bật Backend/MySQL */}
+        <Route path="/xem-truoc/hoi-thoai-cho" element={<AdminConversationsPage />} />
+        <Route
           path="/quan-tri/dang-xuat"
           element={
             <RequireAuth allowedRoles={['QUAN_TRI', 'NHAN_VIEN']} loginPath="/quan-tri/dang-nhap">
@@ -212,10 +224,12 @@ export default function App() {
   return (
     <AuthProvider>
       <StoreProvider>
-        <BrowserRouter>
-          <ScrollToTop />
-          <AnimatedRoutes />
-        </BrowserRouter>
+        <ChatbotProvider>
+          <BrowserRouter>
+            <ScrollToTop />
+            <AnimatedRoutes />
+          </BrowserRouter>
+        </ChatbotProvider>
       </StoreProvider>
     </AuthProvider>
   );
