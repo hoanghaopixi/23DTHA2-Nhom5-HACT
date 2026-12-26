@@ -2,8 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Heart, MessageCircle, Minus, Plus, Ruler, ShoppingBag } from 'lucide-react';
 import StoreLayout from '../components/StoreLayout';
+import ProductChatSection from '../components/chatbot/ProductChatSection';
+import { MOCK_FALLBACK_PRODUCTS } from '../data/chatbotMockData';
 import { formatVND } from '../utils/format';
 import { useStore } from '../context/StoreContext';
+import { useChatbot } from '../context/ChatbotContext';
 
 // HN5-1111: Thiết kế giao diện chi tiết sản phẩm (Figma CH-03 / Chi tiết sản phẩm)
 export default function ProductDetailPage() {
@@ -12,17 +15,29 @@ export default function ProductDetailPage() {
     products,
     cartItems,
     loading,
+    apiError,
     favorites,
     toggleFavorite,
     addToCart,
     setChatOpen,
   } = useStore();
+  const { setActiveProductContext } = useChatbot();
   const sizeGuideRef = useRef(null);
+  const productChatRef = useRef(null);
 
-  const product = useMemo(
-    () => products.find((p) => p.id === id) || products[0] || null,
-    [products, id]
-  );
+  const usingMockProduct = !loading && products.length === 0 && Boolean(apiError);
+
+  const product = useMemo(() => {
+    if (products.length > 0) {
+      return products.find((p) => p.id === id) || products[0] || null;
+    }
+    if (usingMockProduct) {
+      return (
+        MOCK_FALLBACK_PRODUCTS.find((p) => p.id === id) || MOCK_FALLBACK_PRODUCTS[0]
+      );
+    }
+    return null;
+  }, [products, id, usingMockProduct]);
 
   const colors = useMemo(
     () => (product ? [...new Set(product.variants.map((v) => v.color))] : []),
@@ -60,6 +75,33 @@ export default function ProductDetailPage() {
       null
     );
   }, [sizesForColor, selectedSize, product]);
+
+  // HN5-1214: Đồng bộ sản phẩm và biến thể đang xem sang ngữ cảnh Trợ lý HACT
+  useEffect(() => {
+    if (product) {
+      setActiveProductContext(product, currentVariant);
+    }
+  }, [product, currentVariant, setActiveProductContext]);
+
+  const handleApplyRecommendedSize = (sizeValue) => {
+    if (!product || !sizeValue) return;
+    setAddedBanner('');
+    setCartError('');
+    const matchInColor = product.variants.find(
+      (v) => v.color === selectedColor && v.size === sizeValue
+    );
+    if (matchInColor) {
+      setSelectedSize(sizeValue);
+      setQuantity(1);
+      return;
+    }
+    const matchAnyColor = product.variants.find((v) => v.size === sizeValue);
+    if (matchAnyColor) {
+      setSelectedColor(matchAnyColor.color);
+      setSelectedSize(matchAnyColor.size);
+      setQuantity(1);
+    }
+  };
 
   if (!product) {
     return (
@@ -119,6 +161,11 @@ export default function ProductDetailPage() {
   return (
     <StoreLayout showAnnouncement showSubnav={false}>
       <div className="container">
+        {usingMockProduct && (
+          <div className="chatbot-mock-banner" style={{ marginTop: '16px' }}>
+            <strong>Chế độ xem trước Frontend (Dữ liệu giả lập):</strong> Backend chưa kết nối (port 8081), đang hiển thị sản phẩm mẫu <strong>{product.id}</strong> để bạn kiểm thử đầy đủ giao diện Chat sản phẩm, Tìm kích cỡ, Chuyển nhân viên và Thông báo chatbot tạm dừng.
+          </div>
+        )}
         <div style={{ paddingTop: '18px' }}>
           <Link to="/danh-muc" className="back-nav-link">
             <ArrowLeft size={16} />
@@ -302,7 +349,13 @@ export default function ProductDetailPage() {
             <button
               type="button"
               className="btn btn-secondary btn-full"
-              onClick={() => setChatOpen(true)}
+              onClick={() => {
+                if (productChatRef.current) {
+                  productChatRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                } else {
+                  setChatOpen(true);
+                }
+              }}
             >
               <MessageCircle size={18} />
               <span>Trợ lý HACT</span>
@@ -316,6 +369,14 @@ export default function ProductDetailPage() {
             </div>
           </div>
         </div>
+
+        {/* HN5-1214, HN5-1090, HN5-1091, HN5-1203, HN5-1218: Khung chat tư vấn trên trang sản phẩm */}
+        <ProductChatSection
+          sectionRef={productChatRef}
+          product={product}
+          currentVariant={currentVariant}
+          onApplyRecommendedSize={handleApplyRecommendedSize}
+        />
       </div>
     </StoreLayout>
   );
