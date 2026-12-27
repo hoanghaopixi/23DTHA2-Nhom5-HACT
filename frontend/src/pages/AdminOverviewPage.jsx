@@ -7,18 +7,13 @@ import { useStore } from '../context/StoreContext';
 
 // HN5-1154 & HN5-1078: Tổng quan bán hàng đa kênh tính động từ dữ liệu đơn hàng thực tế trên MySQL
 export default function AdminOverviewPage() {
-  const { orders, apiStatus } = useStore();
+  const { orders } = useStore();
   const [channelFilter, setChannelFilter] = useState('ALL');
 
   const todayLabel = useMemo(() => new Date().toLocaleDateString('vi-VN'), []);
 
   const validOrders = useMemo(
     () => orders.filter((o) => o.rawStatus !== 'DA_HUY'),
-    [orders]
-  );
-
-  const cancelledOrders = useMemo(
-    () => orders.filter((o) => o.rawStatus === 'DA_HUY'),
     [orders]
   );
 
@@ -75,11 +70,6 @@ export default function AdminOverviewPage() {
     >
       <div className="admin-page-header">
         <h1 className="admin-page-title">Tổng quan bán hàng</h1>
-        {apiStatus && (
-          <span className="status-pill" style={{ fontSize: '12px' }}>
-            {apiStatus}
-          </span>
-        )}
       </div>
 
       <div className="filter-chips">
@@ -123,12 +113,6 @@ export default function AdminOverviewPage() {
           <span className="kpi-value">{totalUnitsSold}</span>
         </div>
       </div>
-
-      {cancelledOrders.length > 0 && (
-        <div className="notice-success-bar">
-          ✓ {cancelledOrders.map((o) => o.code).join(', ')} đã hủy; không tính vào doanh thu hoặc mẫu bán chạy.
-        </div>
-      )}
 
       <section className="white-card">
         <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 700 }}>

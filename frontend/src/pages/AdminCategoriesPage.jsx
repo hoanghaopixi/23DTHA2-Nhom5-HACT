@@ -13,6 +13,7 @@ export default function AdminCategoriesPage() {
   const [desc, setDesc] = useState('');
   const [editingId, setEditingId] = useState(null);
   const [editName, setEditName] = useState('');
+  const [editDesc, setEditDesc] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -35,9 +36,9 @@ export default function AdminCategoriesPage() {
     setError('');
     setNotice('');
     try {
-      await apiAdminUpdateCategory(id, { tendanhmuc: editName });
+      await apiAdminUpdateCategory(id, { tendanhmuc: editName, mota: editDesc });
       setEditingId(null);
-      setNotice('Đã cập nhật tên danh mục.');
+      setNotice('Đã cập nhật thông tin danh mục.');
       await refreshStoreData();
     } catch (err) {
       setError(err.message);
@@ -83,7 +84,7 @@ export default function AdminCategoriesPage() {
             <label className="form-label">Mô tả</label>
             <input
               className="form-input"
-              placeholder="Mô tả ngắn"
+              placeholder="Mô tả ngắn hiển thị cho danh mục"
               value={desc}
               onChange={(e) => setDesc(e.target.value)}
             />
@@ -101,7 +102,7 @@ export default function AdminCategoriesPage() {
           <thead>
             <tr>
               <th>Tên danh mục</th>
-              <th>Đường dẫn</th>
+              <th>Mô tả</th>
               <th>Số sản phẩm</th>
               <th>Trạng thái</th>
               <th>Thao tác</th>
@@ -111,6 +112,7 @@ export default function AdminCategoriesPage() {
             {rawCategories.map((dm) => {
               const count = categories.find((c) => c.dbId === dm.madanhmuc)?.count ?? 0;
               const isEditing = editingId === dm.madanhmuc;
+              const isVisible = dm.trangthai === 'HOAT_DONG';
               return (
                 <tr key={dm.madanhmuc}>
                   <td>
@@ -125,9 +127,32 @@ export default function AdminCategoriesPage() {
                       <strong>{dm.tendanhmuc}</strong>
                     )}
                   </td>
-                  <td style={{ color: 'var(--color-muted)' }}>{dm.duongdan}</td>
-                  <td>{count}</td>
-                  <td>{dm.trangthai === 'HOAT_DONG' ? 'Đang hiển thị' : 'Ẩn'}</td>
+                  <td style={{ color: 'var(--color-muted)', maxWidth: '340px' }}>
+                    {isEditing ? (
+                      <input
+                        className="form-input"
+                        style={{ minHeight: '36px' }}
+                        placeholder="Mô tả ngắn"
+                        value={editDesc}
+                        onChange={(e) => setEditDesc(e.target.value)}
+                      />
+                    ) : (
+                      dm.mota || 'Chưa có mô tả'
+                    )}
+                  </td>
+                  <td>{count} sản phẩm</td>
+                  <td>
+                    <span
+                      className="status-pill"
+                      style={
+                        isVisible
+                          ? { backgroundColor: '#eef6ef', color: '#1b5e20' }
+                          : { backgroundColor: '#f2ece9', color: '#62575b' }
+                      }
+                    >
+                      {isVisible ? 'Đang hiển thị' : 'Đang ẩn'}
+                    </span>
+                  </td>
                   <td>
                     <div className="table-actions-cell">
                       {isEditing ? (
@@ -155,6 +180,7 @@ export default function AdminCategoriesPage() {
                             onClick={() => {
                               setEditingId(dm.madanhmuc);
                               setEditName(dm.tendanhmuc);
+                              setEditDesc(dm.mota || '');
                             }}
                           >
                             Sửa
