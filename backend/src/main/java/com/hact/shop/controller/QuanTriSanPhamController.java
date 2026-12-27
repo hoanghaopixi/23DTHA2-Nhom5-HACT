@@ -8,6 +8,7 @@ import com.hact.shop.repository.BienTheSanPhamRepository;
 import com.hact.shop.repository.ChiTietDonHangRepository;
 import com.hact.shop.repository.DanhMucRepository;
 import com.hact.shop.repository.SanPhamRepository;
+import com.hact.shop.repository.HoiThoaiChatbotRepository;
 import com.hact.shop.service.SessionService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
@@ -25,6 +26,7 @@ public class QuanTriSanPhamController {
     private final BienTheSanPhamRepository bienTheRepository;
     private final DanhMucRepository danhMucRepository;
     private final ChiTietDonHangRepository chiTietDonHangRepository;
+    private final HoiThoaiChatbotRepository hoiThoaiRepository;
     private final SessionService sessionService;
 
     public QuanTriSanPhamController(
@@ -32,11 +34,13 @@ public class QuanTriSanPhamController {
             BienTheSanPhamRepository bienTheRepository,
             DanhMucRepository danhMucRepository,
             ChiTietDonHangRepository chiTietDonHangRepository,
+            HoiThoaiChatbotRepository hoiThoaiRepository,
             SessionService sessionService) {
         this.sanPhamRepository = sanPhamRepository;
         this.bienTheRepository = bienTheRepository;
         this.danhMucRepository = danhMucRepository;
         this.chiTietDonHangRepository = chiTietDonHangRepository;
+        this.hoiThoaiRepository = hoiThoaiRepository;
         this.sessionService = sessionService;
     }
 
@@ -185,11 +189,14 @@ public class QuanTriSanPhamController {
         SanPham sp = opt.get();
         boolean usedInOrder = sp.getDanhsachbienthe().stream()
                 .anyMatch(bt -> chiTietDonHangRepository.existsByMabienthe(bt.getMabienthe()));
-        if (usedInOrder) {
+        List<String> skus = sp.getDanhsachbienthe().stream().map(BienTheSanPham::getMasku).toList();
+        boolean usedInChat = hoiThoaiRepository.existsByMamau(sp.getMamau())
+                || (!skus.isEmpty() && hoiThoaiRepository.existsByMaskuIn(skus));
+        if (usedInOrder || usedInChat) {
             sp.setTrangthai("NGUNG_BAN");
             sanPhamRepository.save(sp);
             return ResponseEntity.ok(Map.of(
-                    "message", "Sản phẩm đã có trong đơn hàng nên được chuyển sang trạng thái Ngừng bán.",
+                    "message", "Sản phẩm đã có trong đơn hàng hoặc hội thoại nên được chuyển sang trạng thái Ngừng bán.",
                     "action", "NGUNG_BAN"
             ));
         }
@@ -216,11 +223,11 @@ public class QuanTriSanPhamController {
         }
 
         BienTheSanPham bt = btOpt.get();
-        if (chiTietDonHangRepository.existsByMabienthe(bt.getMabienthe())) {
+        if (chiTietDonHangRepository.existsByMabienthe(bt.getMabienthe()) || hoiThoaiRepository.existsByMasku(bt.getMasku())) {
             bt.setTrangthai("NGUNG_BAN");
             bienTheRepository.save(bt);
             return ResponseEntity.ok(Map.of(
-                    "message", "Biến thể " + bt.getMasku() + " đã phát sinh đơn hàng nên được chuyển sang Ngừng bán.",
+                    "message", "Biến thể " + bt.getMasku() + " đã có trong đơn hàng hoặc hội thoại nên được chuyển sang Ngừng bán.",
                     "action", "NGUNG_BAN"
             ));
         }

@@ -48,5 +48,21 @@ erDiagram
     donhang ||--o{ chitietdonhang : gom
     donhang ||--o{ thanhtoan : co
     donhang ||--o{ thongbaodonhang : gui
+    sanpham o|--o{ hoithoaichatbot : mau_dang_tu_van
+    bienthesanpham o|--o{ hoithoaichatbot : sku_dang_tu_van
     hoithoaichatbot ||--o{ tinnhanchatbot : chua
 ```
+
+## Ngữ cảnh tư vấn và cấu hình
+
+- `hoithoaichatbot` có thể không gắn sản phẩm, gắn một mẫu (`mamau`), **hoặc** gắn một biến thể (`masku`). Hai mã không cùng có giá trị. Với SKU, lấy mẫu qua `bienthesanpham.masanpham`; không lưu bản sao mã mẫu.
+- Khóa ngoại chặn xóa hoặc đổi mã mẫu/SKU đang được tham chiếu. Để ngừng bán, đổi trạng thái thay vì xóa lịch sử tư vấn.
+- `cauhinhhethong.khoacauhinh` (`VARCHAR(80)`) là khóa chính duy nhất; mỗi cài đặt chỉ có một dòng.
+
+## Cài mới, nâng cấp và khôi phục (MySQL ≥ 8.0.16)
+
+1. **Cài mới:** chỉ chạy `qldacntt_schema_and_seed.sql` trên máy chủ mới, chưa có `QLDACNTT`. Dùng mysql ở chế độ batch, **không dùng `--force`**: nếu CSDL đã tồn tại, `CREATE DATABASE` báo lỗi và quá trình phải dừng.
+2. **Nâng cấp:** dừng mọi tác vụ ghi, sao lưu toàn bộ `QLDACNTT` (bao gồm routine, trigger, event). Ví dụ dùng `mysqldump --single-transaction --routines --triggers --events --databases QLDACNTT --result-file=backup.sql` với thông tin kết nối của quản trị viên. Kiểm tra bản sao bằng cách phục hồi trên một máy chủ thử nghiệm độc lập.
+3. Trên bản sao, dùng mysql batch chạy `chuan_hoa_csdl_chatbot_sprint7.sql` (không dùng `--force`). Migration dừng nếu mã mồ côi, quá dài, SKU không thuộc mẫu, khóa chính không đúng hoặc có FK đến ID cấu hình cũ. Đối chiếu nguồn và sửa bản ghi lỗi có xác nhận; không tự xóa hoặc đoán mã. Cặp hợp lệ chuyển thành SKU duy nhất và giữ nguyên thời điểm cập nhật. Cài đặt hiện có không bị ghi đè.
+4. So sánh số dòng, giá trị cấu hình và lịch sử trước/sau; kiểm tra `SHOW CREATE TABLE` của ba bảng chatbot/cấu hình. Chỉ sau khi bản sao đạt kiểm tra mới lên lịch triển khai migration và backend tương ứng; giữ bản sao lưu và không mở lại ghi trước khi kiểm tra xong.
+5. **Nếu lỗi:** DDL MySQL có implicit commit, nên `ROLLBACK` không hoàn tác toàn bộ. Giữ hệ thống ngừng ghi; khôi phục dump vào máy chủ sạch riêng, kiểm tra số dòng/cấu hình/lịch sử rồi chuyển kết nối về bản phục hồi và phiên bản ứng dụng cũ. Không chạy seed để khôi phục.

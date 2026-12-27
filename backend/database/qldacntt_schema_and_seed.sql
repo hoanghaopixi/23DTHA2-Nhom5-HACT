@@ -4,7 +4,8 @@
 -- Quy uoc: Thuc the va thuoc tinh tieng Viet viet lien khong dau (18 bang)
 -- =====================================================================
 
-DROP DATABASE IF EXISTS QLDACNTT;
+-- Chỉ cài mới: CREATE sẽ báo lỗi nếu cơ sở dữ liệu đã tồn tại.
+-- Không dùng --force; với CSDL đang tồn tại, dùng migration Sprint 7.
 CREATE DATABASE QLDACNTT
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
@@ -230,11 +231,20 @@ CREATE TABLE lichsutonkho (
 CREATE TABLE hoithoaichatbot (
   mahoithoai BIGINT AUTO_INCREMENT PRIMARY KEY,
   manguoidung BIGINT NULL,
+  maphien VARCHAR(80) NULL,
+  tenkhach VARCHAR(120) NULL,
+  lienhe VARCHAR(150) NULL,
+  mamau VARCHAR(20) NULL,
+  masku VARCHAR(50) NULL,
+  lydochuyen VARCHAR(255) NULL,
   trangthai ENUM('AI_DANG_XU_LY', 'CHO_NHAN_VIEN', 'NHAN_VIEN_DANG_XU_LY', 'DA_DONG') NOT NULL DEFAULT 'AI_DANG_XU_LY',
   nhanvientiepnhan BIGINT NULL,
   thoigiantiepnhan DATETIME NULL,
   ngaytao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   ngaycapnhat DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT ck_hoithoai_mot_ngu_canh CHECK (mamau IS NULL OR masku IS NULL),
+  CONSTRAINT fk_hoithoai_mau FOREIGN KEY (mamau) REFERENCES sanpham(mamau),
+  CONSTRAINT fk_hoithoai_sku FOREIGN KEY (masku) REFERENCES bienthesanpham(masku),
   CONSTRAINT fk_hoithoai_khach FOREIGN KEY (manguoidung) REFERENCES nguoidung(manguoidung) ON DELETE SET NULL,
   CONSTRAINT fk_hoithoai_nhanvien FOREIGN KEY (nhanvientiepnhan) REFERENCES nguoidung(manguoidung) ON DELETE SET NULL
 ) ENGINE=InnoDB;
@@ -243,7 +253,7 @@ CREATE TABLE hoithoaichatbot (
 CREATE TABLE tinnhanchatbot (
   matinnhan BIGINT AUTO_INCREMENT PRIMARY KEY,
   mahoithoai BIGINT NOT NULL,
-  nguoigui ENUM('KHACH_HANG', 'CHATBOT_AI', 'NHAN_VIEN') NOT NULL,
+  nguoigui ENUM('KHACH_HANG', 'CHATBOT_AI', 'NHAN_VIEN', 'HE_THONG') NOT NULL,
   noidung TEXT NOT NULL,
   thoigian DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_tinnhan_hoithoai FOREIGN KEY (mahoithoai) REFERENCES hoithoaichatbot(mahoithoai) ON DELETE CASCADE
@@ -251,17 +261,18 @@ CREATE TABLE tinnhanchatbot (
 
 -- 18. Bang cauhinhhethong (YC08, PF05 - Bat/tat chatbot, FAQ, cau hinh)
 CREATE TABLE cauhinhhethong (
-  macauhinh BIGINT AUTO_INCREMENT PRIMARY KEY,
-  khoacauhinh VARCHAR(80) NOT NULL UNIQUE,
+  khoacauhinh VARCHAR(80) NOT NULL PRIMARY KEY,
   giatri TEXT NOT NULL,
   mota VARCHAR(255),
   ngaycapnhat DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
--- Chi muc toi uu truy van loc san pham & don hang
+-- Chi muc toi uu truy van loc san pham, don hang & hoi thoai
 CREATE INDEX idx_sanpham_danhmuc ON sanpham(madanhmuc);
 CREATE INDEX idx_bienthe_loc ON bienthesanpham(mausac, kichco, giaban);
 CREATE INDEX idx_donhang_kenh_trangthai ON donhang(nguonban, trangthaidon, ngaydat);
+CREATE INDEX idx_hoithoai_trangthai ON hoithoaichatbot(trangthai, ngaycapnhat);
+CREATE INDEX idx_hoithoai_maphien ON hoithoaichatbot(maphien);
 
 -- =====================================================================
 -- DU LIEU MAU CHUAN THEO FIGMA HACT (50 SAN PHAM + SKU + DON HANG MAU)
@@ -411,12 +422,16 @@ INSERT INTO lichsutonkho (mabienthe, madonhang, loai, soluongthaydoi, tontruoc, 
 (1, NULL, 'NHAP_DAU_KY', 5, 0, 5, 'Hà Quản Trị', 'Nhập tồn đầu kỳ SKU SM01-TR-M'),
 (3, NULL, 'NHAP_DAU_KY', 2, 0, 2, 'Hà Quản Trị', 'Nhập tồn đầu kỳ SKU SM01-HO-M');
 
-INSERT INTO hoithoaichatbot (manguoidung, trangthai) VALUES (3, 'AI_DANG_XU_LY');
+INSERT INTO hoithoaichatbot (manguoidung, masku, trangthai) VALUES (3, 'SM01-TR-M', 'AI_DANG_XU_LY');
 INSERT INTO tinnhanchatbot (mahoithoai, nguoigui, noidung) VALUES
 (1, 'KHACH_HANG', 'Áo sơ mi poplin màu trắng size M còn hàng không shop?'),
 (1, 'CHATBOT_AI', 'Dạ Áo sơ mi poplin (SM01-TR-M, Trắng / M) hiện còn 5 chiếc với giá 399.000 ₫ ạ.');
 
 INSERT INTO cauhinhhethong (khoacauhinh, giatri, mota) VALUES
 ('CHATBOT_BAT', 'true', 'Bật hoặc tắt dịch vụ Chatbot AI trên website'),
+('CHATBOT_TEN_HIEN_THI', 'Trợ lý HACT', 'Tên hiển thị trợ lý tư vấn trên website'),
+('CHATBOT_LOI_CHAO', 'Bạn cần tư vấn gì?', 'Lời chào mở đầu khi khách mở khung chat'),
+('CHATBOT_THONG_BAO_TAM_DUNG', 'Trợ lý đang tạm dừng. Bạn có thể nhắn cho nhân viên.', 'Thông báo hiển thị khi Chatbot AI tạm dừng'),
 ('CHINH_SACH_DOI_TRA', 'Miễn phí đổi trả trong vòng 7 ngày đối với sản phẩm còn nguyên tem mác, chưa qua sử dụng.', 'Chính sách đổi trả dùng cho Chatbot AI'),
-('CHINH_SACH_GIAO_HANG', 'Giao hàng toàn quốc từ 2-4 ngày làm việc.', 'Chính sách giao hàng HACT');
+('CHINH_SACH_GIAO_HANG', 'Giao hàng toàn quốc từ 2–4 ngày làm việc, miễn phí vận chuyển đơn website.', 'Chính sách giao hàng HACT'),
+('HOTLINE_CSKH', '0989 491 137', 'Số điện thoại hotline hỗ trợ khách hàng HACT');
