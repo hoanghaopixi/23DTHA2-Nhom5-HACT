@@ -122,7 +122,7 @@ export function isMissingEndpointError(err) {
 
 export function formatMissingEndpointNotice(endpointLabel, err) {
   if (isMissingEndpointError(err)) {
-    return `Backend chưa cài đặt endpoint ${endpointLabel} (HTTP ${err.status}). Frontend đã sẵn sàng kết nối khi Backend hoàn thiện API này.`;
+    return 'Chức năng này hiện chưa khả dụng. Vui lòng thử lại sau.';
   }
   return err?.message || 'Có lỗi xảy ra khi kết nối máy chủ.';
 }

@@ -4,17 +4,23 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8081
 
 async function request(path, options = {}) {
   const token = localStorage.getItem('hact_token');
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers || {}),
-    },
-  });
+  let res;
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(options.headers || {}),
+      },
+    });
+  } catch (error) {
+    if (error.name === 'AbortError') throw error;
+    throw new Error('Không thể kết nối. Vui lòng kiểm tra kết nối và thử lại.');
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(data.message || `API lỗi ${res.status}: ${path}`);
+    const err = new Error((res.status < 500 || res.status === 503) && data.message ? data.message : 'Chưa thể thực hiện yêu cầu. Vui lòng thử lại sau.');
     err.status = res.status;
     err.hasServerMessage = Boolean(data.message);
     throw err;
@@ -277,7 +283,36 @@ export function apiAdminAdjustStock(mabienthe, thayDoi, ghichu) {
   });
 }
 
-// ===== Khách hàng, Chatbot, Hội thoại & Cấu hình =====
+// ===== Khách hàng, Chatbot, Hội thoại & Cấu hình (HN5-1088, HN5-1089, HN5-1092, HN5-1093) =====
+const CHAT_SESSION_STORAGE_KEY = 'hact_chat_session_id';
+
+export function getChatSessionId() {
+  try {
+    let sid = localStorage.getItem(CHAT_SESSION_STORAGE_KEY);
+    if (!sid) {
+      sid =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `cs-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem(CHAT_SESSION_STORAGE_KEY, sid);
+    }
+    return sid;
+  } catch {
+    return 'cs-browser';
+  }
+}
+
+function findMatchingGuestOrderHeader(textOrCode) {
+  const m = String(textOrCode || '').match(/\b(HACT-\d{3,10})\b/i);
+  if (m) return guestOrderHeaders(m[1]);
+  const all = loadGuestOrderTokens();
+  const keys = Object.keys(all);
+  if (keys.length === 1) {
+    return { 'X-Ma-Tra-Cuu': all[keys[0]] };
+  }
+  return {};
+}
+
 export function apiAdminGetCustomers() {
   return request('/quan-tri/khach-hang');
 }
@@ -286,22 +321,66 @@ export function apiChatbotStatus() {
   return request('/chatbot/trang-thai');
 }
 
-export function apiChatbotAsk(noidung, mahoithoai) {
+export function apiChatbotAsk(noidung, mahoithoai, extra = {}) {
   return request('/chatbot/hoi', {
     method: 'POST',
-    body: JSON.stringify({ noidung, mahoithoai }),
+    headers: {
+      'X-Chat-Session': getChatSessionId(),
+      ...findMatchingGuestOrderHeader(noidung),
+    },
+    body: JSON.stringify({
+      noidung,
+      mahoithoai: mahoithoai ?? null,
+      ...extra,
+    }),
   });
 }
 
-export function apiChatbotHandoff(mahoithoai) {
+export function apiChatbotGetConversation(mahoithoai) {
+  return request(`/chatbot/hoi-thoai/${encodeURIComponent(mahoithoai)}`, {
+    headers: {
+      'X-Chat-Session': getChatSessionId(),
+    },
+  });
+}
+
+export function apiChatbotQuickProductStock(maMauOrSku) {
+  return request(`/chatbot/san-pham/${encodeURIComponent(maMauOrSku)}`);
+}
+
+export function apiChatbotLookupOrder(payload = {}) {
+  return request('/chatbot/tra-cuu-don', {
+    method: 'POST',
+    headers: {
+      'X-Chat-Session': getChatSessionId(),
+      ...findMatchingGuestOrderHeader(payload.maDon || payload.madon),
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function apiChatbotHandoff(mahoithoai, extra = {}) {
   return request('/chatbot/chuyen-nhan-vien', {
     method: 'POST',
-    body: JSON.stringify({ mahoithoai }),
+    headers: {
+      'X-Chat-Session': getChatSessionId(),
+    },
+    body: JSON.stringify({
+      mahoithoai: mahoithoai ?? null,
+      ...extra,
+    }),
   });
 }
 
-export function apiAdminGetConversations() {
-  return request('/quan-tri/hoi-thoai');
+export function apiAdminGetConversations(params = {}) {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && String(v).trim() !== '') {
+      qs.set(k, String(v).trim());
+    }
+  });
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return request(`/quan-tri/hoi-thoai${suffix}`);
 }
 
 export function apiAdminClaimConversation(id) {
@@ -315,12 +394,34 @@ export function apiAdminReplyConversation(id, noidung) {
   });
 }
 
+export function apiAdminUpdateConversationStatus(id, trangthai) {
+  return request(`/quan-tri/hoi-thoai/${id}/trang-thai`, {
+    method: 'PATCH',
+    body: JSON.stringify({ trangthai }),
+  });
+}
+
+export function apiAdminToggleChatbotStatus(dangBat, thongBaoTamDung) {
+  const body = { dangBat: Boolean(dangBat) };
+  if (thongBaoTamDung && String(thongBaoTamDung).trim()) {
+    body.thongBaoTamDung = String(thongBaoTamDung).trim();
+  }
+  return request('/quan-tri/chatbot/trang-thai', {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
 export function apiAdminGetConfigs() {
   return request('/quan-tri/cau-hinh');
 }
 
 export function apiAdminUpdateConfigs(payload) {
   return request('/quan-tri/cau-hinh', { method: 'PUT', body: JSON.stringify(payload) });
+}
+
+export function apiGetApiCatalog() {
+  return request('/tai-lieu');
 }
 
 export function fetchHealth() {
