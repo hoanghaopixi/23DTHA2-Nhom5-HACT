@@ -32,6 +32,8 @@ import AdminManualOrderPage from './pages/AdminManualOrderPage';
 import AdminImportOrdersPage from './pages/AdminImportOrdersPage';
 import AdminImportOrderResultPage from './pages/AdminImportOrderResultPage';
 import AdminConversationsPage from './pages/AdminConversationsPage';
+import AdminChatbotConfigPage from './pages/AdminChatbotConfigPage';
+import AdminApiDocsPage from './pages/AdminApiDocsPage';
 
 function ScrollToTop() {
   const { pathname, search } = useLocation();
@@ -204,8 +206,22 @@ function AnimatedRoutes() {
             </RequireAuth>
           }
         />
-        {/* Đường dẫn xem trước Frontend Mock khi chưa bật Backend/MySQL */}
-        <Route path="/xem-truoc/hoi-thoai-cho" element={<AdminConversationsPage />} />
+        <Route
+          path="/quan-tri/cau-hinh-chatbot"
+          element={
+            <RequireAuth allowedRoles={['QUAN_TRI']} loginPath="/quan-tri/dang-nhap">
+              <AdminChatbotConfigPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/quan-tri/tai-lieu-api"
+          element={
+            <RequireAuth allowedRoles={['QUAN_TRI', 'NHAN_VIEN']} loginPath="/quan-tri/dang-nhap">
+              <AdminApiDocsPage />
+            </RequireAuth>
+          }
+        />
         <Route
           path="/quan-tri/dang-xuat"
           element={

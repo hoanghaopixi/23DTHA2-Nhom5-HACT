@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Box,
   ClipboardList,
+  FileText,
   LayoutGrid,
   LogOut,
   Menu,
@@ -24,11 +25,12 @@ const ADMIN_MENU_ITEMS = [
   { key: 'products', label: 'Sản phẩm', icon: Shirt, to: '/quan-tri/san-pham', roles: ['QUAN_TRI'] },
   { key: 'categories', label: 'Danh mục', icon: LayoutGrid, to: '/quan-tri/danh-muc', roles: ['QUAN_TRI'] },
   { key: 'inventory', label: 'Tồn kho', icon: Box, to: '/quan-tri/ton-kho', roles: ['QUAN_TRI', 'NHAN_VIEN'] },
-  { key: 'promotions', label: 'Khuyến mãi', icon: Tag, to: '/quan-tri/khuyen-mai', roles: ['QUAN_TRI'] },
-  { key: 'customers', label: 'Khách hàng', icon: Users, to: '/quan-tri/khach-hang', roles: ['QUAN_TRI', 'NHAN_VIEN'] },
+  { key: 'promotions', label: 'Khuyến mãi', icon: Tag, to: null, roles: ['QUAN_TRI'] },
+  { key: 'customers', label: 'Khách hàng', icon: Users, to: null, roles: ['QUAN_TRI', 'NHAN_VIEN'] },
   { key: 'conversations', label: 'Hội thoại', icon: MessageSquare, to: '/quan-tri/hoi-thoai', roles: ['QUAN_TRI', 'NHAN_VIEN'] },
   { key: 'accounts', label: 'Tài khoản', icon: User, to: '/quan-tri/tai-khoan', roles: ['QUAN_TRI'] },
   { key: 'chatbot', label: 'Cấu hình chatbot', icon: SlidersHorizontal, to: '/quan-tri/cau-hinh-chatbot', roles: ['QUAN_TRI'] },
+  { key: 'apidocs', label: 'Tài liệu API', icon: FileText, to: '/quan-tri/tai-lieu-api', roles: ['QUAN_TRI', 'NHAN_VIEN'] },
   { key: 'logout', label: 'Đăng xuất', icon: LogOut, to: '/quan-tri/dang-xuat', roles: ['QUAN_TRI', 'NHAN_VIEN'] },
 ];
 
