@@ -1,22 +1,31 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
+  ArrowRight,
   MessageCircle,
-  PauseCircle,
-  PlayCircle,
   RotateCcw,
-  Ruler,
   Send,
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { useChatbot } from '../context/ChatbotContext';
-import { PRODUCT_QUESTION_TEMPLATES } from '../data/chatbotMockData';
+import { PRODUCT_QUESTION_TEMPLATES } from '../utils/chatbotSizeEngine';
+import { formatVND } from '../utils/format';
 import ChatbotPausedNotice from './chatbot/ChatbotPausedNotice';
 import HandoffButton from './chatbot/HandoffButton';
 import SizeFinderPanel from './chatbot/SizeFinderPanel';
 import SupportHandoffModal from './chatbot/SupportHandoffModal';
 
-function renderLines(text) {
+function renderInlineSegments(text, keyPrefix, catalog, close) {
+  return String(text || '').split(/(\[[^\]]+\]\(\/san-pham\/[A-Za-z0-9_-]+\)|\b(?:SM|AT|QU|VA)\d{2}\b)/gi).map((part, idx) => {
+    const link = part.match(/^\[([^\]]+)\]\(\/san-pham\/([A-Za-z0-9_-]+)\)$/i);
+    const code = catalog.get((link?.[2] || part).toUpperCase());
+    const label = link?.[1] || part;
+    return code ? <Link key={`${keyPrefix}-${idx}`} to={`/san-pham/${code}`} onClick={close} className="chat-inline-product-link">{label}</Link> : label;
+  });
+}
+
+function renderLines(text, catalog, close) {
   return String(text || '')
     .split('\n')
     .map((line, idx) => {
@@ -25,9 +34,9 @@ function renderLines(text) {
         <span key={idx} className="chat-line">
           {parts.map((part, pIdx) =>
             part.startsWith('**') && part.endsWith('**') ? (
-              <strong key={pIdx}>{part.slice(2, -2)}</strong>
+              <strong key={pIdx}>{renderInlineSegments(part.slice(2, -2), `${idx}-${pIdx}`, catalog, close)}</strong>
             ) : (
-              <React.Fragment key={pIdx}>{part}</React.Fragment>
+              renderInlineSegments(part, `${idx}-${pIdx}`, catalog, close)
             )
           )}
         </span>
@@ -35,21 +44,23 @@ function renderLines(text) {
     });
 }
 
-// HN5-1214, HN5-1090, HN5-1091, HN5-1203, HN5-1086, HN5-1218:
-// Widget chat nổi dùng chung toàn cửa hàng (đồng bộ hoàn toàn với ChatbotContext)
+// HN5-1088, HN5-1089, HN5-1093, HN5-1213, HN5-1216, HN5-1218: Icon nổi & Widget chat Trợ lý HACT kèm thẻ sản phẩm bấm mở trực tiếp
 export default function ChatWidget() {
-  const { chatOpen, setChatOpen } = useStore();
+  const { chatOpen, setChatOpen, products } = useStore();
   const {
     chatbotEnabled,
-    isMockMode,
+    chatbotMeta,
     refreshChatbotStatus,
-    toggleMockChatbotStatus,
+    syncActiveConversation,
+    currentConvId,
     activeProduct,
     activeVariant,
     messages,
     convStatus,
     sendingMessage,
     chatError,
+    unreadCount,
+    markChatRead,
     sendProductQuestion,
     appendSizeRecommendationToChat,
     resetCustomerChat,
@@ -58,11 +69,23 @@ export default function ChatWidget() {
   const [input, setInput] = useState('');
   const [inputErr, setInputErr] = useState('');
   const [showSizeTool, setShowSizeTool] = useState(false);
+  const [prompt, setPrompt] = useState('');
+  const inputRef = useRef(null);
+  const catalog = new Map((products || []).map((p) => [String(p.id).toUpperCase(), p.id]));
+  for (const m of messages) for (const p of m.recommendedProducts || []) catalog.set(p.id.toUpperCase(), p.id);
+  const close = () => setChatOpen(false);
+  const initial = !currentConvId && messages.length === 1 && String(messages[0].id).startsWith('welcome-');
+  const closed = convStatus === 'DA_DONG';
+  const status = convStatus === 'CHO_NHAN_VIEN' ? 'Đang chờ nhân viên' : convStatus === 'NHAN_VIEN_DANG_XU_LY' ? 'Nhân viên đang hỗ trợ' : closed ? 'Hội thoại đã đóng' : chatbotEnabled ? 'Trợ lý tự động' : 'Trợ lý đang tạm dừng';
   const listRef = useRef(null);
 
   useEffect(() => {
     if (!chatOpen) return;
+    markChatRead();
     refreshChatbotStatus();
+    if (currentConvId) {
+      syncActiveConversation(currentConvId);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatOpen]);
 
@@ -81,54 +104,52 @@ export default function ChatWidget() {
     }
     setInputErr('');
     setInput('');
-    await sendProductQuestion(text);
+    const response = await sendProductQuestion(text);
+    if (!response.ok) setInput(text);
+    else setPrompt('');
   };
 
   const isAiPausedBlocked = !chatbotEnabled && convStatus === 'AI_DANG_XU_LY';
 
   return (
     <>
-      {chatOpen && (
+      {!chatOpen ? (
+        <button
+          type="button"
+          className={`chat-fab-launcher zoom-pop ${isAiPausedBlocked ? 'chat-fab-launcher--paused' : ''}`}
+          onClick={() => setChatOpen(true)}
+          aria-label={`Mở trò chuyện HACT · ${status}${unreadCount ? ` · ${unreadCount} tin chưa đọc` : ''}`}
+          title={status}
+        >
+          <span className="chat-fab-icon-wrap" aria-hidden="true">
+            <MessageCircle size={22} />
+            <span className={`chat-fab-status-dot ${isAiPausedBlocked || closed ? 'paused' : 'online'}`} />
+          </span>
+          {unreadCount > 0 && <span className="chat-fab-badge">{unreadCount}</span>}
+        </button>
+      ) : (
         <div className="chat-widget zoom-pop" role="region" aria-label="Hộp chat Trợ lý HACT">
           <div className="chat-widget-header">
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <MessageCircle size={18} />
               <div>
-                <strong style={{ display: 'block', lineHeight: 1.2 }}>Trợ lý HACT</strong>
-                <span style={{ fontSize: '11px', opacity: 0.8 }}>
-                  {!chatbotEnabled
-                    ? 'Đang tạm dừng'
-                    : convStatus === 'CHO_NHAN_VIEN'
-                    ? 'Đang chờ nhân viên'
-                    : convStatus === 'NHAN_VIEN_DANG_XU_LY'
-                    ? 'Nhân viên đang hỗ trợ'
-                    : 'Trực tuyến · Hỏi sản phẩm & Size'}
+                <strong style={{ display: 'block', lineHeight: 1.2 }}>
+                  {chatbotMeta?.tenHienThi || 'Trợ lý HACT'}
+                </strong>
+                <span style={{ fontSize: '11px', opacity: 0.85 }}>
+                  {status}
                 </span>
               </div>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
-              {isMockMode && (
-                <button
-                  type="button"
-                  className="header-icon-btn"
-                  style={{ color: '#fff', minWidth: '32px', minHeight: '32px', padding: '0 6px' }}
-                  title={
-                    chatbotEnabled
-                      ? 'Mô phỏng trạng thái Chatbot tạm dừng (HN5-1218)'
-                      : 'Bật lại Chatbot mô phỏng'
-                  }
-                  onClick={() => toggleMockChatbotStatus(!chatbotEnabled)}
-                >
-                  {chatbotEnabled ? <PauseCircle size={16} /> : <PlayCircle size={16} />}
-                </button>
-              )}
               <button
                 type="button"
                 className="header-icon-btn"
                 style={{ color: '#fff', minWidth: '32px', minHeight: '32px', padding: '0 6px' }}
-                title="Làm mới hội thoại"
-                onClick={resetCustomerChat}
+                title="Bắt đầu hội thoại mới"
+                disabled={sendingMessage}
+                onClick={() => { resetCustomerChat(); setInput(''); setPrompt(''); setInputErr(''); setShowSizeTool(false); }}
               >
                 <RotateCcw size={15} />
               </button>
@@ -147,7 +168,7 @@ export default function ChatWidget() {
           {activeProduct && (
             <div className="chat-widget-product-bar">
               <span>
-                Đang hỏi về: <strong>{activeProduct.name}</strong>
+                Đang xem: <strong>{activeProduct.name}</strong>
                 {activeVariant ? ` (${activeVariant.color}/${activeVariant.size})` : ''}
               </span>
             </div>
@@ -172,9 +193,9 @@ export default function ChatWidget() {
               <SizeFinderPanel
                 product={activeProduct}
                 compact
-                onSendResultToChat={(qText, rec) => {
-                  appendSizeRecommendationToChat(qText, rec, activeProduct);
+                onSendResultToChat={async (qText, rec) => {
                   setShowSizeTool(false);
+                  await appendSizeRecommendationToChat(qText, rec, activeProduct);
                 }}
               />
             </div>
@@ -191,6 +212,7 @@ export default function ChatWidget() {
                   }
                   const isUser = m.sender === 'USER';
                   const isStaff = m.sender === 'STAFF';
+                  const hasCards = Array.isArray(m.recommendedProducts) && m.recommendedProducts.length > 0;
                   return (
                     <div
                       key={m.id}
@@ -202,12 +224,43 @@ export default function ChatWidget() {
                           : 'chat-bubble--bot'
                       }`}
                     >
-                      <div className="chat-bubble-text">{renderLines(m.text)}</div>
-                      {m.suggestHandoff && convStatus === 'AI_DANG_XU_LY' && (
-                        <div className="chat-bubble-actions">
-                          <HandoffButton variant="outline" size="sm" label="Chuyển nhân viên" />
+                      {isStaff && (
+                        <div style={{ fontSize: '11px', fontWeight: 700, marginBottom: '2px', opacity: 0.85 }}>
+                          Nhân viên HACT
                         </div>
                       )}
+                      <div className="chat-bubble-text">{renderLines(m.text, catalog, close)}</div>
+
+                      {hasCards && (
+                        <div className="chat-product-list" aria-label="Sản phẩm gợi ý">
+                          {m.recommendedProducts.map((item) => (
+                            <Link
+                              key={item.id}
+                              onClick={close}
+                              to={item.url || `/san-pham/${item.id}`}
+                              className="chat-product-card"
+                            >
+                              {item.image && <img src={item.image} alt="" loading="lazy" className="chat-product-card-img" />}
+                              <div className="chat-product-card-info">
+                                <strong className="chat-product-card-title">
+                                  {item.name}{' '}
+                                  <span className="chat-product-card-code">({item.id})</span>
+                                </strong>
+                                <div className="chat-product-card-meta">
+                                  <span>{item.price ? formatVND(item.price) : 'Xem chi tiết'}</span>
+                                  <span className={item.stock > 0 ? 'in-stock' : 'out-stock'}>
+                                    {item.stock == null ? 'Xem tồn kho' : item.stock > 0 ? `Còn ${item.stock}` : 'Hết hàng'}
+                                  </span>
+                                </div>
+                              </div>
+                              <span className="chat-product-card-cta">
+                                Xem <ArrowRight size={13} />
+                              </span>
+                            </Link>
+                          ))}
+                        </div>
+                      )}
+
                     </div>
                   );
                 })}
@@ -219,50 +272,38 @@ export default function ChatWidget() {
                       <span />
                       <span />
                     </span>
-                    <span>Đang trả lời...</span>
+                    <span>Đang tìm thông tin phù hợp...</span>
                   </div>
                 )}
               </div>
 
-              {/* Câu hỏi gợi ý nhanh trong widget */}
-              <div className="chat-widget-quick-chips">
-                {PRODUCT_QUESTION_TEMPLATES.slice(0, 3).map((tpl) => (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    className="chat-mini-chip"
-                    disabled={sendingMessage}
-                    onClick={() =>
-                      sendProductQuestion(tpl.buildQuestion(activeProduct, activeVariant))
-                    }
-                  >
-                    {tpl.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="chat-widget-actions chat-widget-actions--between">
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setShowSizeTool(true)}
-                >
-                  <Ruler size={14} />
-                  <span>Tìm size</span>
-                </button>
-                <HandoffButton variant="secondary" size="sm" label="Chuyển nhân viên" />
-              </div>
+              {initial && chatbotEnabled && convStatus === 'AI_DANG_XU_LY' && (
+                <div className="chat-widget-quick-chips">
+                  {PRODUCT_QUESTION_TEMPLATES.map((tpl) => (
+                    <button key={tpl.id} type="button" className="chat-mini-chip" onClick={() => {
+                      if (tpl.id === 'size') { setShowSizeTool(true); return; }
+                      setPrompt(tpl.prompt);
+                      if (tpl.id === 'stock' && activeProduct && !input) setInput(`Giá và tồn kho của ${activeProduct.name} (${activeProduct.id})?`);
+                      if (tpl.id === 'order' && !input) setInput('Tra cứu đơn hàng ');
+                      inputRef.current?.focus();
+                    }}>{tpl.label}</button>
+                  ))}
+                </div>
+              )}
+              {!closed && <div className="chat-widget-actions"><HandoffButton variant="secondary" size="sm" label="Chuyển nhân viên" /></div>}
 
               {(inputErr || chatError) && (
                 <div className="chat-widget-inline-err">{inputErr || chatError}</div>
               )}
 
-              <form className="chat-widget-form" onSubmit={handleSend}>
+              {!closed && <form className="chat-widget-form" onSubmit={handleSend}>
                 <input
                   type="text"
                   className="form-input"
                   style={{ minHeight: '40px' }}
-                  placeholder="Hỏi giá, size, tồn kho..."
+                  ref={inputRef}
+                  aria-label="Tin nhắn của bạn"
+                  placeholder={prompt || "Nhập tin nhắn…"}
                   value={input}
                   disabled={sendingMessage}
                   onChange={(e) => {
@@ -278,13 +319,12 @@ export default function ChatWidget() {
                 >
                   <Send size={15} />
                 </button>
-              </form>
+              </form>}
             </>
           )}
         </div>
       )}
 
-      {/* HN5-1086: Modal yêu cầu nhân viên hỗ trợ (render toàn cục 1 lần duy nhất) */}
       <SupportHandoffModal />
     </>
   );

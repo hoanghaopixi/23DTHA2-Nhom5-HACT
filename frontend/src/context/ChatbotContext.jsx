@@ -3,81 +3,99 @@ import {
   apiAdminClaimConversation,
   apiAdminGetConversations,
   apiAdminReplyConversation,
+  apiAdminUpdateConversationStatus,
   apiChatbotAsk,
+  apiChatbotGetConversation,
   apiChatbotHandoff,
   apiChatbotStatus,
+  getChatSessionId,
 } from '../services/api';
-import { isMissingEndpointError } from '../utils/orderHelpers';
-import {
-  MOCK_PAUSED_CONFIG,
-  SUPPORT_TOPICS,
-  createInitialMockConversations,
-} from '../data/chatbotMockData';
-import { buildProductQuestionReply } from '../utils/chatbotMockEngine';
+import { mapServerMessageList, normalizeCards } from '../utils/chatbotHistory';
+import { DEFAULT_PAUSED_INFO, SUPPORT_TOPICS } from '../utils/chatbotSizeEngine';
 import { useAuth } from './AuthContext';
 import { useStore } from './StoreContext';
 
 const ChatbotContext = createContext(null);
 
-const CONVERSATIONS_STORAGE_KEY = 'hact_sprint6_mock_conversations_v1';
-const CHATBOT_ENABLED_STORAGE_KEY = 'hact_sprint6_mock_chatbot_enabled_v1';
+const ACTIVE_CONV_SESSION_KEY = 'hact_active_conv_id';
 
-function loadSavedConversations() {
+
+function readSavedConvId(scope) {
   try {
-    const raw = localStorage.getItem(CONVERSATIONS_STORAGE_KEY);
-    if (!raw) return createInitialMockConversations();
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0
-      ? parsed
-      : createInitialMockConversations();
+    const raw = sessionStorage.getItem(`${ACTIVE_CONV_SESSION_KEY}:${scope}`);
+    if (!raw) return null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : null;
   } catch {
-    return createInitialMockConversations();
+    return null;
   }
 }
 
-function loadSavedEnabledFlag() {
+function saveActiveConvId(scope, id) {
   try {
-    const raw = localStorage.getItem(CHATBOT_ENABLED_STORAGE_KEY);
-    if (raw === null) return true;
-    return raw === 'true';
+    if (id) {
+      sessionStorage.setItem(`${ACTIVE_CONV_SESSION_KEY}:${scope}`, String(id));
+    } else {
+      sessionStorage.removeItem(`${ACTIVE_CONV_SESSION_KEY}:${scope}`);
+    }
   } catch {
-    return true;
+    // ignore storage quota errors
   }
 }
 
-function createWelcomeMessage(product) {
+function createWelcomeMessage(product, customGreeting) {
   return {
     id: `welcome-${Date.now()}`,
     sender: 'BOT',
-    text: product
-      ? `Xin chào! Mình là Trợ lý HACT. Bạn cần hỏi giá, tồn kho, chất liệu hay chọn size cho ${product.name} (${product.id})?`
-      : 'Xin chào! Bạn cần hỏi giá, tồn kho mẫu nào, tìm kích cỡ phù hợp hay chính sách đổi trả 7 ngày?',
+    text: customGreeting || (product ? `Bạn muốn biết gì về ${product.name}?` : 'Chào bạn! HACT có thể giúp gì cho bạn?'),
+    recommendedProducts: [],
     timestamp: new Date().toISOString(),
   };
 }
 
+function extractPriorityFromReason(reason) {
+  const txt = String(reason || '').toLowerCase();
+  return txt.includes('gấp') || txt.includes('khẩn') ? 'GAP' : 'BINH_THUONG';
+}
+
+function extractTopicFromReason(reason) {
+  const txt = String(reason || '').toLowerCase();
+  const matched = SUPPORT_TOPICS.find((t) => txt.includes(t.label.toLowerCase()));
+  if (matched) return { chuDe: matched.value, chuDeLabel: matched.label };
+  if (txt.includes('size') || txt.includes('số đo') || txt.includes('kích cỡ')) {
+    return { chuDe: 'TU_VAN_SIZE', chuDeLabel: 'Tư vấn kích cỡ & số đo' };
+  }
+  if (txt.includes('đơn') || txt.includes('thanh toán')) {
+    return { chuDe: 'DON_HANG_THANH_TOAN', chuDeLabel: 'Hỗ trợ đơn hàng & thanh toán' };
+  }
+  if (txt.includes('kho') || txt.includes('hết hàng') || txt.includes('màu')) {
+    return { chuDe: 'TON_KHO_MAU_SAC', chuDeLabel: 'Kiểm tra tồn kho & màu sắc' };
+  }
+  return { chuDe: 'KHAC', chuDeLabel: 'Hỗ trợ khách hàng' };
+}
+
 function normalizeServerConversation(item) {
   const id = item.mahoithoai ?? item.id ?? Date.now();
+  const topicMeta = extractTopicFromReason(item.lyDoChuyen || item.lydochuyen);
   return {
     mahoithoai: id,
     maHienThi: item.maHienThi || `HT-${id}`,
-    trangthai: item.trangthai || 'CHO_NHAN_VIEN',
-    mucDoUuTien: item.mucDoUuTien || 'BINH_THUONG',
-    chuDe: item.chuDe || 'KHAC',
-    chuDeLabel: item.chuDeLabel || 'Hỗ trợ khách hàng',
+    trangthai: item.trangthai || 'AI_DANG_XU_LY',
+    mucDoUuTien: item.mucDoUuTien || extractPriorityFromReason(item.lyDoChuyen || item.lydochuyen),
+    chuDe: item.chuDe || topicMeta.chuDe,
+    chuDeLabel: item.chuDeLabel || topicMeta.chuDeLabel,
     khachHang: {
-      hoten: item.tenKhachHang || item.khachHang?.hoten || item.nguoidung?.hoten || 'Khách hàng website',
-      lienHe: item.sodienthoai || item.khachHang?.lienHe || item.nguoidung?.sodienthoai || 'Chưa cung cấp',
-      email: item.email || item.khachHang?.email || item.nguoidung?.email || '',
+      hoten: item.tenKhachHang || item.khachHang?.hoten || 'Khách vãng lai',
+      lienHe: item.lienHe || item.khachHang?.lienHe || '',
+      email: item.email || item.khachHang?.email || '',
     },
     sanPham: item.sanPham || null,
+    donHangLienQuan: item.donHangLienQuan || null,
     lyDoChuyen: item.lyDoChuyen || '',
-    nhanVienTiepNhan:
-      item.tenNhanVienTiepNhan || item.nhanVienTiepNhan || item.nhanvientiepnhan || null,
+    nhanVienTiepNhan: item.tenNhanVienTiepNhan || item.nhanVienTiepNhan || null,
     thoiGianTiepNhan: item.thoigiantiepnhan || item.thoiGianTiepNhan || null,
     ngayTao: item.ngaytao || item.ngayTao || new Date().toISOString(),
     ngayCapNhat: item.ngaycapnhat || item.ngayCapNhat || new Date().toISOString(),
-    isMockData: Boolean(item.isMockData),
     tinNhan: (item.tinNhan || item.danhSachTinNhan || []).map((m, idx) => ({
       id: m.matinnhan || m.id || `srv-${id}-${idx}`,
       nguoigui: m.nguoigui || 'KHACH_HANG',
@@ -89,56 +107,54 @@ function normalizeServerConversation(item) {
 
 export function ChatbotProvider({ children }) {
   const { user } = useAuth();
-  const { products } = useStore();
+  const scope = user ? `account:${user.manguoidung ?? user.email}` : `guest:${getChatSessionId()}`;
+  return <ScopedChatbotProvider key={scope} scope={scope} user={user}>{children}</ScopedChatbotProvider>;
+}
 
-  // Trạng thái bật / tạm dừng của Chatbot AI (HN5-1218)
-  const [chatbotEnabled, setChatbotEnabled] = useState(loadSavedEnabledFlag);
+function ScopedChatbotProvider({ children, scope, user }) {
+  const { chatOpen } = useStore();
+  const generation = useRef(0);
+  useEffect(() => () => { generation.current += 1; }, []);
+
+  const [chatbotEnabled, setChatbotEnabled] = useState(true);
   const [statusLoading, setStatusLoading] = useState(false);
   const [statusError, setStatusError] = useState('');
-  const [pausedInfo, setPausedInfo] = useState(MOCK_PAUSED_CONFIG);
-  const [isMockMode, setIsMockMode] = useState(true);
+  const [pausedInfo, setPausedInfo] = useState(DEFAULT_PAUSED_INFO);
+  const [chatbotMeta, setChatbotMeta] = useState({
+    tenHienThi: 'Trợ lý HACT',
+    loiChao: '',
+    daCauHinhGemini: true,
+  });
 
-  // Ngữ cảnh sản phẩm hiện tại (HN5-1214 & HN5-1090)
   const [activeProduct, setActiveProduct] = useState(null);
   const [activeVariant, setActiveVariant] = useState(null);
 
-  // Phiên chat phía khách hàng
-  const [currentConvId, setCurrentConvId] = useState(null);
-  const [convStatus, setConvStatus] = useState('AI_DANG_XU_LY'); // AI_DANG_XU_LY | CHO_NHAN_VIEN | NHAN_VIEN_DANG_XU_LY | DA_DONG
+  const [currentConvId, setCurrentConvId] = useState(() => readSavedConvId(scope));
+  const [convStatus, setConvStatus] = useState('AI_DANG_XU_LY');
   const [handoffTicket, setHandoffTicket] = useState(null);
-  const [messages, setMessages] = useState(() => [createWelcomeMessage(null)]);
+  const [messages, setMessages] = useState(() => [createWelcomeMessage(null, '')]);
   const [sendingMessage, setSendingMessage] = useState(false);
   const [chatError, setChatError] = useState('');
+  const [unreadCount, setUnreadCount] = useState(0);
 
-  // Modal yêu cầu nhân viên hỗ trợ (HN5-1086 & HN5-1203)
   const [handoffModalOpen, setHandoffModalOpen] = useState(false);
-  const [handoffPrefill, setHandoffPrefill] = useState({ topic: 'TU_VAN_SIZE', note: '' });
+  const [handoffPrefill, setHandoffPrefill] = useState({ topic: 'KHAC', note: '' });
 
-  // Danh sách hội thoại chờ phía quản trị/nhân viên (HN5-1219)
-  const [conversations, setConversations] = useState(loadSavedConversations);
+  const [conversations, setConversations] = useState([]);
   const [queueLoading, setQueueLoading] = useState(false);
   const [queueError, setQueueError] = useState('');
-  const [queueIsMock, setQueueIsMock] = useState(true);
 
   const lastProductIdRef = useRef(null);
+  const prevMsgCountRef = useRef(1);
+
+  const markChatRead = useCallback(() => setUnreadCount(0), []);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(CONVERSATIONS_STORAGE_KEY, JSON.stringify(conversations));
-    } catch {
-      // ignore quota errors
+    if (chatOpen) {
+      setUnreadCount(0);
     }
-  }, [conversations]);
+  }, [chatOpen]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(CHATBOT_ENABLED_STORAGE_KEY, String(chatbotEnabled));
-    } catch {
-      // ignore quota errors
-    }
-  }, [chatbotEnabled]);
-
-  // Kiểm tra trạng thái Chatbot AI từ Backend (dự phòng Frontend mock nếu Backend chưa triển khai)
   const refreshChatbotStatus = useCallback(async () => {
     setStatusLoading(true);
     setStatusError('');
@@ -146,227 +162,225 @@ export function ChatbotProvider({ children }) {
       const res = await apiChatbotStatus();
       const nextEnabled = Boolean(res?.dangBat ?? true);
       setChatbotEnabled(nextEnabled);
-      setIsMockMode(false);
-      if (res?.lyDoTamDung || res?.hotline) {
-        setPausedInfo((prev) => ({
-          ...prev,
-          defaultPauseReason: res.lyDoTamDung || prev.defaultPauseReason,
-          hotline: res.hotline || prev.hotline,
-        }));
+      setChatbotMeta({
+        tenHienThi: res?.tenHienThi || 'Trợ lý HACT',
+        loiChao: res?.loiChao || '',
+        daCauHinhGemini: Boolean(res?.daCauHinhGemini),
+      });
+      setPausedInfo((prev) => ({
+        ...prev,
+        defaultPauseReason: res?.thongBaoTamDung || res?.lyDoTamDung || prev.defaultPauseReason,
+        hotline: res?.hotline || prev.hotline,
+        returnPolicy: res?.chinhSachDoiTra || prev.returnPolicy,
+        shippingPolicy: res?.chinhSachGiaoHang || prev.shippingPolicy,
+      }));
+      if (res?.loiChao) {
+        setMessages((prev) => {
+          if (prev.length === 1 && String(prev[0].id || '').startsWith('welcome-')) {
+            return [createWelcomeMessage(null, res.loiChao)];
+          }
+          return prev;
+        });
       }
-      return { ok: true, enabled: nextEnabled, isMock: false };
+      return { ok: true, enabled: nextEnabled };
     } catch (err) {
-      // Nếu Backend chưa có GET /api/chatbot/trang-thai hoặc chưa chạy -> giữ chế độ mô phỏng Frontend
-      setIsMockMode(true);
-      if (!isMissingEndpointError(err) && err?.status) {
-        setStatusError(err.message);
-      }
-      return { ok: true, enabled: chatbotEnabled, isMock: true };
+      setStatusError('Không thể kiểm tra trạng thái trợ lý. Vui lòng thử lại.');
+      return { ok: false, error: err?.message };
     } finally {
       setStatusLoading(false);
     }
-  }, [chatbotEnabled]);
+  }, []);
+
+  const syncActiveConversation = useCallback(
+    async (convIdToSync) => {
+      const targetId = convIdToSync ?? currentConvId;
+      if (!targetId) return null;
+      const version = generation.current;
+      try {
+        const res = await apiChatbotGetConversation(targetId);
+        if (version !== generation.current) return null;
+        if (res?.trangthai) setConvStatus(res.trangthai);
+        if (Array.isArray(res?.tinNhan) && res.tinNhan.length > 0) {
+          const mapped = mapServerMessageList(res.tinNhan, scope, targetId);
+          if (!chatOpen && mapped.length > prevMsgCountRef.current) {
+            const incoming = mapped.slice(prevMsgCountRef.current).filter(
+              (msg) => msg.sender === 'STAFF' || msg.sender === 'BOT'
+            ).length;
+            if (incoming > 0) setUnreadCount((u) => u + incoming);
+          }
+          prevMsgCountRef.current = mapped.length;
+          setMessages(mapped);
+        }
+        return res;
+      } catch (err) {
+        if (version !== generation.current) return null;
+        if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
+          saveActiveConvId(scope, null);
+          setCurrentConvId(null);
+          setConvStatus('AI_DANG_XU_LY');
+          setHandoffTicket(null);
+          setMessages([createWelcomeMessage(null, '')]);
+          setUnreadCount(0);
+        }
+        return null;
+      }
+    },
+    [chatOpen, currentConvId, scope]
+  );
 
   useEffect(() => {
+    try {
+      localStorage.removeItem('hact_sprint6_mock_conversations_v1');
+      localStorage.removeItem('hact_sprint6_mock_chatbot_enabled_v1');
+    } catch {
+      // ignore storage cleanup errors
+    }
     refreshChatbotStatus();
+    const initialConv = readSavedConvId(scope);
+    if (initialConv) {
+      syncActiveConversation(initialConv);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Cho phép bật/tắt mô phỏng trạng thái tạm dừng ở Frontend để kiểm thử HN5-1218
-  const toggleMockChatbotStatus = useCallback((nextVal) => {
-    setChatbotEnabled((prev) => {
-      const resolved = typeof nextVal === 'boolean' ? nextVal : !prev;
-      return resolved;
-    });
-    setIsMockMode(true);
-  }, []);
-
-  // Gắn ngữ cảnh sản phẩm khi khách xem trang chi tiết sản phẩm (HN5-1214)
-  const setActiveProductContext = useCallback((product, variant) => {
-    setActiveProduct(product || null);
-    setActiveVariant(variant || null);
-    if (product?.id && product.id !== lastProductIdRef.current) {
-      lastProductIdRef.current = product.id;
-      setMessages((prev) => {
-        if (prev.length === 1 && String(prev[0].id || '').startsWith('welcome-')) {
-          return [createWelcomeMessage(product)];
-        }
-        return prev;
-      });
+  useEffect(() => {
+    if (!currentConvId) return undefined;
+    if (convStatus !== 'CHO_NHAN_VIEN' && convStatus !== 'NHAN_VIEN_DANG_XU_LY') {
+      return undefined;
     }
-  }, []);
+    const timer = setInterval(() => {
+      syncActiveConversation(currentConvId);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [currentConvId, convStatus, syncActiveConversation]);
+
+  const setActiveProductContext = useCallback(
+    (product, variant) => {
+      setActiveProduct(product || null);
+      setActiveVariant(variant || null);
+      if (product?.id && product.id !== lastProductIdRef.current) {
+        lastProductIdRef.current = product.id;
+        setMessages((prev) => {
+          if (prev.length === 1 && String(prev[0].id || '').startsWith('welcome-')) {
+            return [createWelcomeMessage(product, chatbotMeta.loiChao)];
+          }
+          return prev;
+        });
+      }
+    },
+    [chatbotMeta.loiChao]
+  );
 
   const clearActiveProductContext = useCallback(() => {
     setActiveProduct(null);
     setActiveVariant(null);
-  }, []);
+    lastProductIdRef.current = null;
+    setMessages((prev) => prev.length === 1 && String(prev[0].id).startsWith('welcome-') ? [createWelcomeMessage(null, chatbotMeta.loiChao)] : prev);
+  }, [chatbotMeta.loiChao]);
 
-  // HN5-1090: Gửi câu hỏi về sản phẩm
+  // HN5-1088, HN5-1089, HN5-1213, HN5-1216: Hỏi đáp & gợi ý sản phẩm từ dữ liệu thực
   const sendProductQuestion = useCallback(
     async (rawText, options = {}) => {
       const text = String(rawText || '').trim();
       if (!text || sendingMessage) return { ok: false };
 
       if (!chatbotEnabled && convStatus === 'AI_DANG_XU_LY') {
-        setChatError('Chatbot AI đang tạm dừng. Vui lòng chuyển hội thoại cho nhân viên hỗ trợ.');
+        setChatError('Trợ lý AI đang tạm dừng. Vui lòng gửi yêu cầu nhân viên hỗ trợ.');
         return { ok: false };
       }
 
       setChatError('');
       const productRef = options.product || activeProduct;
       const variantRef = options.variant || activeVariant;
-      const userMsg = {
-        id: `u-${Date.now()}`,
+
+      const optimisticUserMsg = {
+        id: `u-opt-${Date.now()}`,
         sender: 'USER',
         text,
-        productContext: productRef
-          ? {
-              id: productRef.id,
-              name: productRef.name,
-              sku: variantRef?.sku || '',
-              color: variantRef?.color || '',
-              size: variantRef?.size || '',
-            }
-          : null,
         timestamp: new Date().toISOString(),
       };
+      setMessages((prev) => [...prev, optimisticUserMsg]);
 
-      setMessages((prev) => [...prev, userMsg]);
-
-      // Nếu hội thoại đang do nhân viên phụ trách hoặc đang chờ nhân viên -> ghi trực tiếp vào hội thoại đó
-      if (convStatus === 'CHO_NHAN_VIEN' || convStatus === 'NHAN_VIEN_DANG_XU_LY') {
-        if (currentConvId) {
-          setConversations((prev) =>
-            prev.map((c) =>
-              c.mahoithoai === currentConvId
-                ? {
-                    ...c,
-                    ngayCapNhat: userMsg.timestamp,
-                    tinNhan: [
-                      ...c.tinNhan,
-                      {
-                        id: userMsg.id,
-                        nguoigui: 'KHACH_HANG',
-                        noidung: text,
-                        thoigian: userMsg.timestamp,
-                      },
-                    ],
-                  }
-                : c
-            )
-          );
-        }
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `sys-${Date.now() + 1}`,
-            sender: 'SYSTEM',
-            text:
-              convStatus === 'CHO_NHAN_VIEN'
-                ? 'Tin nhắn đã được bổ sung vào yêu cầu chờ nhân viên hỗ trợ.'
-                : 'Tin nhắn đã được gửi đến nhân viên đang hỗ trợ bạn.',
-            timestamp: new Date().toISOString(),
-          },
-        ]);
-        return { ok: true };
-      }
-
+      const version = ++generation.current;
       setSendingMessage(true);
       try {
-        const res = await apiChatbotAsk(text, currentConvId);
-        if (res?.mahoithoai) setCurrentConvId(res.mahoithoai);
-        setIsMockMode(false);
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `b-${Date.now()}`,
-            sender: 'BOT',
-            text: res?.traLoi || 'Dạ HACT đã tiếp nhận câu hỏi của bạn.',
-            timestamp: new Date().toISOString(),
-          },
-        ]);
-        return { ok: true, isMock: false };
-      } catch (err) {
-        // Fallback sang Frontend Mock AI Engine khi Backend chưa có API /api/chatbot/hoi
-        setIsMockMode(true);
-        if (!isMissingEndpointError(err) && err?.status && err.status >= 400 && err.status < 500) {
-          setChatError(err.message);
-          return { ok: false, message: err.message };
-        }
-
-        // Tạo độ trễ ngắn tự nhiên để hiển thị trạng thái loading/typing rõ ràng
-        await new Promise((resolve) => setTimeout(resolve, 420));
-
-        const mockReply = buildProductQuestionReply({
-          question: text,
-          product: productRef,
-          currentVariant: variantRef,
-          allProducts: products,
+        const res = await apiChatbotAsk(text, currentConvId, {
+          mamau: productRef?.id || undefined,
+          masku: variantRef?.sku || undefined,
+          madon: options.madon || undefined,
         });
 
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `b-${Date.now()}`,
-            sender: 'BOT',
-            text: mockReply.text,
-            suggestHandoff: Boolean(mockReply.suggestHandoff),
-            suggestSizeFinder: Boolean(mockReply.suggestSizeFinder),
-            variantChips: mockReply.variantChips || null,
-            sizeRecommendation: mockReply.sizeRecommendation || null,
-            isMockReply: true,
-            timestamp: new Date().toISOString(),
-          },
-        ]);
-        return { ok: true, isMock: true, mockReply };
+        if (generation.current !== version) return { ok: false };
+        if (res?.mahoithoai) {
+          setCurrentConvId(res.mahoithoai);
+          saveActiveConvId(scope, res.mahoithoai);
+        }
+        if (res?.trangthai) {
+          setConvStatus(res.trangthai);
+        }
+
+        const serverCards = res?.sanPhamGoiY;
+        if (Array.isArray(res?.tinNhan) && res.tinNhan.length > 0) {
+          const mapped = mapServerMessageList(res.tinNhan, scope, res.mahoithoai ?? currentConvId, serverCards);
+          prevMsgCountRef.current = mapped.length;
+          setMessages(mapped);
+        } else {
+          const replyTxt = res?.traLoi || 'HACT đã tiếp nhận thông tin của bạn.';
+          setMessages((prev) => {
+            const next = [
+              ...prev,
+              {
+                id: `b-${Date.now()}`,
+                sender: 'BOT',
+                text: replyTxt,
+                recommendedProducts: normalizeCards(serverCards),
+                timestamp: new Date().toISOString(),
+              },
+            ];
+            prevMsgCountRef.current = next.length;
+            return next;
+          });
+        }
+        return { ok: true, data: res };
+      } catch (err) {
+        if (generation.current !== version) return { ok: false };
+        if (err?.status === 503) {
+          setChatbotEnabled(false);
+        }
+        const msg = err?.status === 503 ? 'Trợ lý đang tạm dừng.' : 'Chưa gửi được tin nhắn. Vui lòng thử lại.';
+        setMessages((prev) => prev.filter((m) => m.id !== optimisticUserMsg.id));
+        setChatError(msg);
+        return { ok: false, message: msg };
       } finally {
         setSendingMessage(false);
       }
     },
-    [activeProduct, activeVariant, chatbotEnabled, convStatus, currentConvId, products, sendingMessage]
+    [activeProduct, activeVariant, chatbotEnabled, convStatus, currentConvId, scope, sendingMessage]
   );
 
-  // HN5-1091: Đẩy kết quả tra cứu size vào dòng hội thoại chat
-  const appendSizeRecommendationToChat = useCallback((queryText, rec, product) => {
-    const now = new Date().toISOString();
-    const userMsg = {
-      id: `u-size-${Date.now()}`,
-      sender: 'USER',
-      text: queryText,
-      timestamp: now,
-    };
-    const botLines = [
-      rec.recommendedSize
-        ? `Kết quả tìm kích cỡ cho ${product ? `${product.name} (${product.id})` : rec.categoryLabel}: Đề xuất **Size ${rec.recommendedSize}**.`
-        : `${rec.headline}.`,
-      rec.summary,
-    ];
-    if (rec.stockInfo?.message) botLines.push(rec.stockInfo.message);
-
-    const botMsg = {
-      id: `b-size-${Date.now() + 1}`,
-      sender: 'BOT',
-      text: botLines.join('\n'),
-      sizeRecommendation: rec,
-      suggestHandoff: Boolean(rec.needsStaffConsult),
-      isMockReply: true,
-      timestamp: now,
-    };
-    setMessages((prev) => [...prev, userMsg, botMsg]);
-  }, []);
+  const appendSizeRecommendationToChat = useCallback(
+    async (queryText, _rec, product) => {
+      return sendProductQuestion(queryText, { product: product || activeProduct });
+    },
+    [activeProduct, sendProductQuestion]
+  );
 
   const resetCustomerChat = useCallback(() => {
+    generation.current += 1;
+    try { sessionStorage.removeItem(`hact_chat_cards:${scope}:${currentConvId}`); } catch { /* optional cache */ }
+    saveActiveConvId(scope, null);
     setCurrentConvId(null);
     setConvStatus('AI_DANG_XU_LY');
     setHandoffTicket(null);
     setChatError('');
-    setMessages([createWelcomeMessage(activeProduct)]);
-  }, [activeProduct]);
+    setUnreadCount(0);
+    prevMsgCountRef.current = 1;
+    setMessages([createWelcomeMessage(activeProduct, chatbotMeta.loiChao)]);
+  }, [activeProduct, chatbotMeta.loiChao, currentConvId, scope]);
 
-  // HN5-1203 & HN5-1086: Mở modal chuyển hội thoại / yêu cầu nhân viên hỗ trợ
   const openHandoffModal = useCallback((prefill = {}) => {
     setHandoffPrefill({
-      topic: prefill.topic || 'TU_VAN_SIZE',
+      topic: prefill.topic || 'KHAC',
       note: prefill.note || '',
       priority: prefill.priority || 'BINH_THUONG',
     });
@@ -377,367 +391,160 @@ export function ChatbotProvider({ children }) {
     setHandoffModalOpen(false);
   }, []);
 
-  // HN5-1086: Gửi yêu cầu nhân viên hỗ trợ & đồng bộ vào danh sách hội thoại chờ (HN5-1219)
   const submitSupportRequest = useCallback(
     async ({ customerName, contact, topic, priority, note }) => {
       const topicObj = SUPPORT_TOPICS.find((t) => t.value === topic) || SUPPORT_TOPICS[0];
-      const now = new Date().toISOString();
-      let resolvedConvId = currentConvId || Date.now();
-      let usedMock = false;
+      const priorityLabel = priority === 'GAP' ? ' · Gấp' : '';
+      const composedReason = `[${topicObj.label}${priorityLabel}] ${note.trim()}`;
 
       try {
-        const res = await apiChatbotHandoff(currentConvId);
-        if (res?.mahoithoai) resolvedConvId = res.mahoithoai;
-        setIsMockMode(false);
-      } catch {
-        usedMock = true;
-        setIsMockMode(true);
-        resolvedConvId = currentConvId || Math.floor(1010 + (Date.now() % 8900));
-      }
+        const version = ++generation.current;
+        const res = await apiChatbotHandoff(currentConvId, {
+          tenkhach: customerName.trim(),
+          lienhe: contact.trim(),
+          mamau: activeProduct?.id || '',
+          masku: activeVariant?.sku || '',
+          lydochuyen: composedReason,
+        });
 
-      const maHienThi = `HT-${resolvedConvId}`;
-      const transcript = messages
-        .filter((m) => !String(m.id || '').startsWith('welcome-'))
-        .map((m) => ({
-          id: m.id,
-          nguoigui:
-            m.sender === 'USER'
-              ? 'KHACH_HANG'
-              : m.sender === 'STAFF'
-              ? 'NHAN_VIEN'
-              : m.sender === 'SYSTEM'
-              ? 'HE_THONG'
-              : 'CHATBOT_AI',
-          noidung: m.text,
-          thoigian: m.timestamp || now,
-        }));
-
-      transcript.push({
-        id: `req-${Date.now()}`,
-        nguoigui: 'KHACH_HANG',
-        noidung: `[Yêu cầu nhân viên · ${topicObj.label}] ${note}`,
-        thoigian: now,
-      });
-      transcript.push({
-        id: `sys-${Date.now() + 1}`,
-        nguoigui: 'HE_THONG',
-        noidung: `Đã chuyển hội thoại ${maHienThi} sang hàng chờ nhân viên CSKH (${
-          priority === 'GAP' ? 'Ưu tiên gấp' : 'Bình thường'
-        }).`,
-        thoigian: now,
-      });
-
-      const newConvRecord = {
-        mahoithoai: resolvedConvId,
-        maHienThi,
-        trangthai: 'CHO_NHAN_VIEN',
-        mucDoUuTien: priority || 'BINH_THUONG',
-        chuDe: topicObj.value,
-        chuDeLabel: topicObj.label,
-        khachHang: {
-          hoten: customerName.trim(),
-          lienHe: contact.trim(),
-          email: contact.includes('@') ? contact.trim() : user?.email || '',
-        },
-        sanPham: activeProduct
-          ? {
-              id: activeProduct.id,
-              name: activeProduct.name,
-              sku: activeVariant?.sku || '',
-              color: activeVariant?.color || '',
-              size: activeVariant?.size || '',
-              price: activeVariant?.price || 0,
-              image: activeVariant?.image || activeProduct.image,
-            }
-          : null,
-        lyDoChuyen: note.trim(),
-        nhanVienTiepNhan: null,
-        thoiGianTiepNhan: null,
-        ngayTao: now,
-        ngayCapNhat: now,
-        isMockData: usedMock,
-        tinNhan: transcript,
-      };
-
-      setConversations((prev) => {
-        const exists = prev.some((c) => c.mahoithoai === resolvedConvId);
-        if (exists) {
-          return prev.map((c) => (c.mahoithoai === resolvedConvId ? newConvRecord : c));
+        if (version !== generation.current) return { ok: false };
+        const convId = res?.mahoithoai;
+        if (convId) {
+          setCurrentConvId(convId);
+          saveActiveConvId(scope, convId);
         }
-        return [newConvRecord, ...prev];
-      });
+        setConvStatus(res?.trangthai || 'CHO_NHAN_VIEN');
 
-      const ticket = {
-        id: resolvedConvId,
-        code: maHienThi,
-        customerName: customerName.trim(),
-        contact: contact.trim(),
-        topicLabel: topicObj.label,
-        priority,
-        note: note.trim(),
-        createdAt: now,
-        isMockData: usedMock,
-      };
+        if (Array.isArray(res?.tinNhan) && res.tinNhan.length > 0) {
+          const mapped = mapServerMessageList(res.tinNhan, scope, convId);
+          prevMsgCountRef.current = mapped.length;
+          setMessages(mapped);
+        }
 
-      setCurrentConvId(resolvedConvId);
-      setConvStatus('CHO_NHAN_VIEN');
-      setHandoffTicket(ticket);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `handoff-sys-${Date.now()}`,
-          sender: 'SYSTEM',
-          text: `Đã chuyển hội thoại ${maHienThi} sang nhân viên hỗ trợ (${topicObj.label}). Thời gian phản hồi dự kiến: 2–5 phút. Trợ lý AI tạm dừng trả lời tự động cho phiên này.`,
-          timestamp: now,
-        },
-      ]);
-
-      return { ok: true, ticket };
+        const ticket = {
+          id: convId,
+          code: res?.maHienThi || `HT-${convId}`,
+          customerName: customerName.trim(),
+          contact: contact.trim(),
+          topicLabel: topicObj.label,
+          priority,
+          note: note.trim(),
+          createdAt: new Date().toISOString(),
+        };
+        setHandoffTicket(ticket);
+        return { ok: true, ticket };
+      } catch (err) {
+        return {
+          ok: false,
+          message: 'Chưa chuyển được hội thoại. Vui lòng thử lại.',
+        };
+      }
     },
-    [activeProduct, activeVariant, currentConvId, messages, user?.email]
+    [activeProduct, activeVariant, currentConvId, scope]
   );
 
   const cancelWaitingRequest = useCallback(() => {
-    if (currentConvId) {
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.mahoithoai === currentConvId
-            ? {
-                ...c,
-                trangthai: 'AI_DANG_XU_LY',
-                ngayCapNhat: new Date().toISOString(),
-              }
-            : c
-        )
-      );
-    }
-    setConvStatus('AI_DANG_XU_LY');
-    setHandoffTicket(null);
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `cancel-wait-${Date.now()}`,
-        sender: 'SYSTEM',
-        text: 'Bạn đã quay lại trò chuyện với Trợ lý AI HACT.',
-        timestamp: new Date().toISOString(),
-      },
-    ]);
-  }, [currentConvId]);
+    resetCustomerChat();
+  }, [resetCustomerChat]);
 
-  // ===== HN5-1219: Các thao tác danh sách hội thoại chờ phía Nhân viên / Quản trị =====
-  const refreshConversations = useCallback(async () => {
+  const refreshConversations = useCallback(async (params = {}) => {
     setQueueLoading(true);
     setQueueError('');
     try {
-      const res = await apiAdminGetConversations();
-      const rawList = Array.isArray(res) ? res : res?.danhSach || res?.content || null;
-      if (rawList) {
-        setConversations(rawList.map(normalizeServerConversation));
-        setQueueIsMock(false);
-        return { ok: true, isMock: false };
-      }
-      setQueueIsMock(true);
-      return { ok: true, isMock: true };
+      const res = await apiAdminGetConversations(params);
+      const rawList = Array.isArray(res) ? res : res?.danhSach || res?.content || [];
+      setConversations(rawList.map(normalizeServerConversation));
+      return { ok: true };
     } catch (err) {
-      setQueueIsMock(true);
-      if (!isMissingEndpointError(err) && err?.status && err.status !== 401 && err.status !== 403) {
-        setQueueError(err.message);
-      }
-      return { ok: true, isMock: true };
+      setQueueError(err?.message || 'Không thể tải danh sách hội thoại từ máy chủ.');
+      return { ok: false, message: err?.message };
     } finally {
       setQueueLoading(false);
     }
   }, []);
 
+  const mergeUpdatedConversation = useCallback(
+    (dto) => {
+      if (!dto) return null;
+      const normalized = normalizeServerConversation(dto);
+      setConversations((prev) => {
+        const exists = prev.some((c) => c.mahoithoai === normalized.mahoithoai);
+        if (exists) {
+          return prev.map((c) => (c.mahoithoai === normalized.mahoithoai ? normalized : c));
+        }
+        return [normalized, ...prev];
+      });
+      if (normalized.mahoithoai === currentConvId) {
+        setConvStatus(normalized.trangthai);
+        setMessages(mapServerMessageList(dto.tinNhan || normalized.tinNhan, scope, currentConvId));
+      }
+      return normalized;
+    },
+    [currentConvId, scope]
+  );
+
   const claimConversation = useCallback(
     async (convId) => {
-      const staffName = user?.hoten || 'Linh Nhân Viên';
-      const now = new Date().toISOString();
-      try {
-        await apiAdminClaimConversation(convId);
-      } catch {
-        // Fallback mô phỏng Frontend
-      }
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.mahoithoai === convId
-            ? {
-                ...c,
-                trangthai: 'NHAN_VIEN_DANG_XU_LY',
-                nhanVienTiepNhan: staffName,
-                thoiGianTiepNhan: now,
-                ngayCapNhat: now,
-                tinNhan: [
-                  ...c.tinNhan,
-                  {
-                    id: `claim-${Date.now()}`,
-                    nguoigui: 'HE_THONG',
-                    noidung: `${staffName} đã tiếp nhận hội thoại.`,
-                    thoigian: now,
-                  },
-                ],
-              }
-            : c
-        )
-      );
-      if (convId === currentConvId) {
-        setConvStatus('NHAN_VIEN_DANG_XU_LY');
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `staff-join-${Date.now()}`,
-            sender: 'SYSTEM',
-            text: `${staffName} đã tiếp nhận hội thoại và đang hỗ trợ bạn.`,
-            timestamp: now,
-          },
-        ]);
-      }
-      return { ok: true, staffName };
+      const res = await apiAdminClaimConversation(convId);
+      const updated = mergeUpdatedConversation(res?.hoiThoai);
+      return {
+        ok: true,
+        staffName: updated?.nhanVienTiepNhan || user?.hoten || 'Nhân viên HACT',
+        hoiThoai: updated,
+      };
     },
-    [currentConvId, user?.hoten]
+    [mergeUpdatedConversation, user?.hoten]
   );
 
   const replyConversation = useCallback(
     async (convId, rawText) => {
       const text = String(rawText || '').trim();
       if (!text) return { ok: false, message: 'Vui lòng nhập nội dung phản hồi.' };
-      const staffName = user?.hoten || 'Linh Nhân Viên';
-      const now = new Date().toISOString();
-
-      try {
-        await apiAdminReplyConversation(convId, text);
-      } catch {
-        // Fallback mô phỏng Frontend
-      }
-
-      const newMsg = {
-        id: `staff-reply-${Date.now()}`,
-        nguoigui: 'NHAN_VIEN',
-        noidung: text,
-        thoigian: now,
-      };
-
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.mahoithoai === convId
-            ? {
-                ...c,
-                trangthai: 'NHAN_VIEN_DANG_XU_LY',
-                nhanVienTiepNhan: c.nhanVienTiepNhan || staffName,
-                ngayCapNhat: now,
-                tinNhan: [...c.tinNhan, newMsg],
-              }
-            : c
-        )
-      );
-
-      if (convId === currentConvId) {
-        setConvStatus('NHAN_VIEN_DANG_XU_LY');
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: newMsg.id,
-            sender: 'STAFF',
-            senderName: staffName,
-            text,
-            timestamp: now,
-          },
-        ]);
-      }
-
+      const res = await apiAdminReplyConversation(convId, text);
+      mergeUpdatedConversation(res?.hoiThoai);
       return { ok: true };
     },
-    [currentConvId, user?.hoten]
+    [mergeUpdatedConversation]
   );
 
-  const updateConversationStatusLocal = useCallback(
-    (convId, nextStatus, systemMessage) => {
-      const now = new Date().toISOString();
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.mahoithoai === convId
-            ? {
-                ...c,
-                trangthai: nextStatus,
-                nhanVienTiepNhan: nextStatus === 'CHO_NHAN_VIEN' ? null : c.nhanVienTiepNhan,
-                ngayCapNhat: now,
-                tinNhan: systemMessage
-                  ? [
-                      ...c.tinNhan,
-                      {
-                        id: `st-${Date.now()}`,
-                        nguoigui: 'HE_THONG',
-                        noidung: systemMessage,
-                        thoigian: now,
-                      },
-                    ]
-                  : c.tinNhan,
-              }
-            : c
-        )
-      );
-      if (convId === currentConvId) {
-        setConvStatus(nextStatus);
-      }
+  const updateServerConversationStatus = useCallback(
+    async (convId, nextStatus) => {
+      const res = await apiAdminUpdateConversationStatus(convId, nextStatus);
+      mergeUpdatedConversation(res?.hoiThoai);
+      return { ok: true, message: res?.message };
     },
-    [currentConvId]
+    [mergeUpdatedConversation]
   );
 
   const closeConversation = useCallback(
-    (convId) => {
-      const staffName = user?.hoten || 'Nhân viên HACT';
-      updateConversationStatusLocal(
-        convId,
-        'DA_DONG',
-        `${staffName} đã đánh dấu hoàn tất và đóng hội thoại.`
-      );
-    },
-    [updateConversationStatusLocal, user?.hoten]
+    (convId) => updateServerConversationStatus(convId, 'DA_DONG'),
+    [updateServerConversationStatus]
   );
 
   const returnConversationToQueue = useCallback(
-    (convId) => {
-      updateConversationStatusLocal(
-        convId,
-        'CHO_NHAN_VIEN',
-        'Hội thoại đã được trả về danh sách chờ nhân viên khác tiếp nhận.'
-      );
-    },
-    [updateConversationStatusLocal]
+    (convId) => updateServerConversationStatus(convId, 'CHO_NHAN_VIEN'),
+    [updateServerConversationStatus]
   );
 
   const reopenConversation = useCallback(
-    (convId) => {
-      updateConversationStatusLocal(
-        convId,
-        'CHO_NHAN_VIEN',
-        'Hội thoại đã được mở lại và đưa vào hàng chờ tiếp nhận.'
-      );
-    },
-    [updateConversationStatusLocal]
+    (convId) => updateServerConversationStatus(convId, 'CHO_NHAN_VIEN'),
+    [updateServerConversationStatus]
   );
 
-  const resetMockConversations = useCallback(() => {
-    setConversations(createInitialMockConversations());
-  }, []);
-
   const value = {
-    // Status & paused (HN5-1218)
     chatbotEnabled,
+    setChatbotEnabled,
     statusLoading,
     statusError,
     pausedInfo,
-    isMockMode,
+    chatbotMeta,
     refreshChatbotStatus,
-    toggleMockChatbotStatus,
 
-    // Product context (HN5-1214)
     activeProduct,
     activeVariant,
     setActiveProductContext,
     clearActiveProductContext,
 
-    // Customer chat (HN5-1090, HN5-1091)
     messages,
     currentConvId,
     convStatus,
@@ -745,11 +552,13 @@ export function ChatbotProvider({ children }) {
     sendingMessage,
     chatError,
     setChatError,
+    unreadCount,
+    markChatRead,
     sendProductQuestion,
     appendSizeRecommendationToChat,
     resetCustomerChat,
+    syncActiveConversation,
 
-    // Handoff modal & support request (HN5-1203, HN5-1086)
     handoffModalOpen,
     handoffPrefill,
     openHandoffModal,
@@ -757,18 +566,15 @@ export function ChatbotProvider({ children }) {
     submitSupportRequest,
     cancelWaitingRequest,
 
-    // Admin waiting conversations (HN5-1219)
     conversations,
     queueLoading,
     queueError,
-    queueIsMock,
     refreshConversations,
     claimConversation,
     replyConversation,
     closeConversation,
     returnConversationToQueue,
     reopenConversation,
-    resetMockConversations,
   };
 
   return <ChatbotContext.Provider value={value}>{children}</ChatbotContext.Provider>;

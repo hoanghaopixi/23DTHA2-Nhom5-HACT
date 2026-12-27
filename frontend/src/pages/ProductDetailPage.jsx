@@ -2,8 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Heart, MessageCircle, Minus, Plus, Ruler, ShoppingBag } from 'lucide-react';
 import StoreLayout from '../components/StoreLayout';
-import ProductChatSection from '../components/chatbot/ProductChatSection';
-import { MOCK_FALLBACK_PRODUCTS } from '../data/chatbotMockData';
 import { formatVND } from '../utils/format';
 import { useStore } from '../context/StoreContext';
 import { useChatbot } from '../context/ChatbotContext';
@@ -15,7 +13,6 @@ export default function ProductDetailPage() {
     products,
     cartItems,
     loading,
-    apiError,
     favorites,
     toggleFavorite,
     addToCart,
@@ -23,21 +20,11 @@ export default function ProductDetailPage() {
   } = useStore();
   const { setActiveProductContext } = useChatbot();
   const sizeGuideRef = useRef(null);
-  const productChatRef = useRef(null);
 
-  const usingMockProduct = !loading && products.length === 0 && Boolean(apiError);
-
-  const product = useMemo(() => {
-    if (products.length > 0) {
-      return products.find((p) => p.id === id) || products[0] || null;
-    }
-    if (usingMockProduct) {
-      return (
-        MOCK_FALLBACK_PRODUCTS.find((p) => p.id === id) || MOCK_FALLBACK_PRODUCTS[0]
-      );
-    }
-    return null;
-  }, [products, id, usingMockProduct]);
+  const product = useMemo(
+    () => products.find((p) => p.id === id) || null,
+    [products, id]
+  );
 
   const colors = useMemo(
     () => (product ? [...new Set(product.variants.map((v) => v.color))] : []),
@@ -108,7 +95,7 @@ export default function ProductDetailPage() {
       <StoreLayout showAnnouncement showSubnav={false}>
         <div className="container" style={{ paddingTop: '48px' }}>
           <div className="empty-state-box">
-            <h2 style={{ margin: 0 }}>{loading ? 'Đang tải sản phẩm từ MySQL...' : 'Không tìm thấy sản phẩm'}</h2>
+            <h2 style={{ margin: 0 }}>{loading ? 'Đang tải thông tin sản phẩm...' : 'Không tìm thấy sản phẩm'}</h2>
             <Link to="/danh-muc" className="btn btn-primary">Xem danh mục sản phẩm</Link>
           </div>
         </div>
@@ -161,11 +148,6 @@ export default function ProductDetailPage() {
   return (
     <StoreLayout showAnnouncement showSubnav={false}>
       <div className="container">
-        {usingMockProduct && (
-          <div className="chatbot-mock-banner" style={{ marginTop: '16px' }}>
-            <strong>Chế độ xem trước Frontend (Dữ liệu giả lập):</strong> Backend chưa kết nối (port 8081), đang hiển thị sản phẩm mẫu <strong>{product.id}</strong> để bạn kiểm thử đầy đủ giao diện Chat sản phẩm, Tìm kích cỡ, Chuyển nhân viên và Thông báo chatbot tạm dừng.
-          </div>
-        )}
         <div style={{ paddingTop: '18px' }}>
           <Link to="/danh-muc" className="back-nav-link">
             <ArrowLeft size={16} />
@@ -349,13 +331,7 @@ export default function ProductDetailPage() {
             <button
               type="button"
               className="btn btn-secondary btn-full"
-              onClick={() => {
-                if (productChatRef.current) {
-                  productChatRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                } else {
-                  setChatOpen(true);
-                }
-              }}
+              onClick={() => setChatOpen(true)}
             >
               <MessageCircle size={18} />
               <span>Trợ lý HACT</span>
@@ -369,14 +345,6 @@ export default function ProductDetailPage() {
             </div>
           </div>
         </div>
-
-        {/* HN5-1214, HN5-1090, HN5-1091, HN5-1203, HN5-1218: Khung chat tư vấn trên trang sản phẩm */}
-        <ProductChatSection
-          sectionRef={productChatRef}
-          product={product}
-          currentVariant={currentVariant}
-          onApplyRecommendedSize={handleApplyRecommendedSize}
-        />
       </div>
     </StoreLayout>
   );

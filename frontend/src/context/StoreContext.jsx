@@ -8,7 +8,6 @@ import {
   apiToggleFavorite,
   apiUpdateCartItem,
   fetchCategories,
-  fetchHealth,
   fetchOrders,
   fetchProducts,
   mapApiOrderToUi,
@@ -43,7 +42,6 @@ export function StoreProvider({ children }) {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState('');
-  const [apiStatus, setApiStatus] = useState('');
   const [chatOpen, setChatOpen] = useState(false);
 
   useEffect(() => {
@@ -66,8 +64,7 @@ export function StoreProvider({ children }) {
     setLoading(true);
     setApiError('');
     try {
-      const [health, apiCategories, apiProducts, apiOrders] = await Promise.all([
-        fetchHealth(),
+      const [apiCategories, apiProducts, apiOrders] = await Promise.all([
         fetchCategories(),
         fetchProducts(),
         fetchOrders(),
@@ -103,10 +100,9 @@ export function StoreProvider({ children }) {
       setCategories(mappedCategories);
       setProducts(mappedProducts);
       setOrders(mappedOrders);
-      setApiStatus(`${health.database} (${health.tongSanPham} sản phẩm)`);
     } catch {
       setApiError(
-        'Không thể kết nối Backend REST API (http://localhost:8081). Vui lòng khởi chạy Spring Boot.'
+        'Không tải được dữ liệu cửa hàng. Vui lòng thử lại sau.'
       );
     } finally {
       setLoading(false);
@@ -481,7 +477,6 @@ export function StoreProvider({ children }) {
     orders,
     loading,
     apiError,
-    apiStatus,
     chatOpen,
     setChatOpen,
     refreshStoreData,
