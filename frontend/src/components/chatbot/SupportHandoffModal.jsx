@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Headphones, MessageSquare, Send, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useChatbot } from '../../context/ChatbotContext';
-import { SUPPORT_PRIORITIES, SUPPORT_TOPICS } from '../../data/chatbotMockData';
+import { SUPPORT_PRIORITIES, SUPPORT_TOPICS } from '../../utils/chatbotSizeEngine';
 import { VN_PHONE_REGEX } from '../../utils/orderHelpers';
 import { formatVND } from '../../utils/format';
 
@@ -19,12 +19,11 @@ export default function SupportHandoffModal() {
     activeProduct,
     activeVariant,
     messages,
-    isMockMode,
   } = useChatbot();
 
   const [customerName, setCustomerName] = useState('');
   const [contact, setContact] = useState('');
-  const [topic, setTopic] = useState('TU_VAN_SIZE');
+  const [topic, setTopic] = useState('KHAC');
   const [priority, setPriority] = useState('BINH_THUONG');
   const [note, setNote] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
@@ -36,7 +35,7 @@ export default function SupportHandoffModal() {
     if (!handoffModalOpen) return;
     setCustomerName(user?.hoten || '');
     setContact(user?.sodienthoai || user?.email || '');
-    setTopic(handoffPrefill?.topic || 'TU_VAN_SIZE');
+    setTopic(handoffPrefill?.topic || 'KHAC');
     setPriority(handoffPrefill?.priority || 'BINH_THUONG');
 
     const lastUserMessage = [...messages]
@@ -55,7 +54,7 @@ export default function SupportHandoffModal() {
     setFieldErrors({});
     setSubmitError('');
     setCreatedTicket(null);
-  }, [handoffModalOpen, handoffPrefill, user, activeProduct, activeVariant, messages]);
+  }, [handoffModalOpen, handoffPrefill]);
 
   useEffect(() => {
     if (!handoffModalOpen) return undefined;
@@ -114,7 +113,7 @@ export default function SupportHandoffModal() {
       }
       setCreatedTicket(res.ticket);
     } catch (err) {
-      setSubmitError(err?.message || 'Có lỗi xảy ra khi gửi yêu cầu nhân viên hỗ trợ.');
+      setSubmitError('Chưa gửi được yêu cầu. Vui lòng thử lại.');
     } finally {
       setSubmitting(false);
     }
@@ -169,7 +168,7 @@ export default function SupportHandoffModal() {
             </h3>
             <p style={{ margin: 0, fontSize: '14px', color: 'var(--color-muted)', textAlign: 'center' }}>
               Yêu cầu của <strong>{createdTicket.customerName}</strong> đã được đưa vào{' '}
-              <strong>Danh sách hội thoại chờ</strong> của đội ngũ CSKH HACT. Thời gian phản hồi dự kiến: 2–5 phút.
+              <strong>Danh sách hội thoại chờ</strong> của đội ngũ CSKH HACT.
             </p>
 
             <div className="surface-card chatbot-ticket-summary">
@@ -192,13 +191,6 @@ export default function SupportHandoffModal() {
                 </span>
               </div>
             </div>
-
-            {createdTicket.isMockData && (
-              <div className="chatbot-mock-banner">
-                Chế độ mô phỏng Frontend: Yêu cầu đã được lưu cục bộ và hiển thị ngay tại trang quản trị{' '}
-                <strong>/quan-tri/hoi-thoai</strong> để kiểm thử luồng tiếp nhận.
-              </div>
-            )}
 
             <button type="button" className="btn btn-primary btn-full" onClick={closeHandoffModal}>
               Quay lại khung chat
@@ -328,12 +320,6 @@ export default function SupportHandoffModal() {
               />
               {fieldErrors.note && <span className="field-error-text">{fieldErrors.note}</span>}
             </div>
-
-            {isMockMode && (
-              <p className="chatbot-mock-note">
-                Lưu ý: Backend chatbot chưa chạy, biểu mẫu đang hoạt động ở chế độ dữ liệu giả lập Frontend và tự động đồng bộ vào danh sách hội thoại chờ.
-              </p>
-            )}
 
             <div className="chatbot-modal-actions">
               <button

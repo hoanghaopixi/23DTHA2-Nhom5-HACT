@@ -1,73 +1,86 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertCircle,
   CheckCircle2,
   Clock,
-  ExternalLink,
   Headphones,
   MessageSquare,
-  PauseCircle,
-  PlayCircle,
+  Package,
+  Phone,
   RefreshCw,
   RotateCcw,
   Search,
   Send,
-  UserCheck,
+  ShoppingBag,
+  SlidersHorizontal,
+  User,
   XCircle,
 } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
+import { useAuth } from '../context/AuthContext';
 import { useChatbot } from '../context/ChatbotContext';
 import {
   CONVERSATION_STATUS_META,
   STAFF_QUICK_REPLIES,
   SUPPORT_TOPICS,
-} from '../data/chatbotMockData';
+} from '../utils/chatbotSizeEngine';
 import { formatVND } from '../utils/format';
+import {
+  ORDER_STATUS_OPTIONS,
+  PAYMENT_STATUS_OPTIONS,
+  getOrderStatusStyle,
+  getPaymentStatusStyle,
+} from '../utils/orderHelpers';
+
+function formatOrderStatusLabel(rawStatus) {
+  const found = ORDER_STATUS_OPTIONS.find((o) => o.value === rawStatus);
+  return found ? found.label : rawStatus;
+}
+
+function formatPaymentStatusLabel(rawStatus) {
+  const found = PAYMENT_STATUS_OPTIONS.find((o) => o.value === rawStatus);
+  return found ? found.label : rawStatus;
+}
 
 function formatRelativeTime(iso) {
-  if (!iso) return '--';
-  const ts = new Date(iso).getTime();
-  if (Number.isNaN(ts)) return '--';
-  const diffMin = Math.max(0, Math.floor((Date.now() - ts) / 60000));
-  if (diffMin < 1) return 'Vừa xong';
-  if (diffMin < 60) return `${diffMin} phút trước`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr} giờ trước`;
-  const dt = new Date(iso);
-  return `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
+  if (!iso || Number.isNaN(Date.parse(iso))) return '';
+  const diffMs = Date.now() - new Date(iso).getTime();
+  if (diffMs < 60000) return 'Vừa xong';
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 60) return `${mins} phút trước`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs} giờ trước`;
+  const days = Math.floor(hrs / 24);
+  return `${days} ngày trước`;
 }
 
 function formatClockTime(iso) {
   if (!iso) return '';
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) return '';
-  return `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+  try {
+    return new Date(iso).toLocaleTimeString('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return '';
+  }
 }
 
-const SENDER_LABELS = {
-  KHACH_HANG: 'Khách hàng',
-  CHATBOT_AI: 'Trợ lý AI',
-  NHAN_VIEN: 'Nhân viên HACT',
-  HE_THONG: 'Hệ thống',
-};
-
-// HN5-1219: Tạo danh sách hội thoại chờ (Khu vực Nhân viên & Quản trị viên: /quan-tri/hoi-thoai)
+// HN5-1093 & HN5-1220: Tiếp nhận và xử lý hội thoại khách hàng (Figma AI-04 · 3 cột đồng bộ MySQL)
 export default function AdminConversationsPage() {
+  const { user } = useAuth();
   const {
+    chatbotEnabled,
     conversations,
     queueLoading,
     queueError,
-    queueIsMock,
-    chatbotEnabled,
-    toggleMockChatbotStatus,
     refreshConversations,
+    refreshChatbotStatus,
     claimConversation,
     replyConversation,
     closeConversation,
     returnConversationToQueue,
     reopenConversation,
-    resetMockConversations,
   } = useChatbot();
 
   const [statusTab, setStatusTab] = useState('CHO_NHAN_VIEN');
@@ -79,9 +92,11 @@ export default function AdminConversationsPage() {
   const [replyError, setReplyError] = useState('');
   const [busyId, setBusyId] = useState(null);
   const [notice, setNotice] = useState('');
+  const [actionError, setActionError] = useState('');
   const detailScrollRef = useRef(null);
 
   useEffect(() => {
+    refreshChatbotStatus();
     refreshConversations();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -109,13 +124,14 @@ export default function AdminConversationsPage() {
           conv.khachHang?.hoten?.toLowerCase().includes(q) ||
           conv.khachHang?.lienHe?.toLowerCase().includes(q) ||
           conv.sanPham?.id?.toLowerCase().includes(q) ||
+          conv.sanPham?.sku?.toLowerCase().includes(q) ||
           conv.sanPham?.name?.toLowerCase().includes(q) ||
+          conv.donHangLienQuan?.madon?.toLowerCase().includes(q) ||
           conv.lyDoChuyen?.toLowerCase().includes(q) ||
           lastMsg.toLowerCase().includes(q)
         );
       })
       .sort((a, b) => {
-        // Trong hàng chờ ưu tiên: hội thoại Gấp lên đầu, sau đó mới nhất
         if (statusTab === 'CHO_NHAN_VIEN') {
           if (a.mucDoUuTien === 'GAP' && b.mucDoUuTien !== 'GAP') return -1;
           if (b.mucDoUuTien === 'GAP' && a.mucDoUuTien !== 'GAP') return 1;
@@ -158,11 +174,14 @@ export default function AdminConversationsPage() {
   const handleClaim = async (conv) => {
     setBusyId(conv.mahoithoai);
     setNotice('');
+    setActionError('');
     try {
       const res = await claimConversation(conv.mahoithoai);
       setNotice(`Đã tiếp nhận hội thoại ${conv.maHienThi} (${conv.khachHang.hoten}) bởi ${res.staffName}.`);
       setStatusTab('NHAN_VIEN_DANG_XU_LY');
       setSelectedId(conv.mahoithoai);
+    } catch (err) {
+      setActionError(err?.status === 409 ? 'Hội thoại đã thay đổi. Hãy làm mới danh sách.' : 'Không thể tiếp nhận hội thoại lúc này.');
     } finally {
       setBusyId(null);
     }
@@ -177,91 +196,102 @@ export default function AdminConversationsPage() {
       return;
     }
     setReplyError('');
+    setActionError('');
     setBusyId(selectedConv.mahoithoai);
     try {
       await replyConversation(selectedConv.mahoithoai, text);
       setReplyText('');
       setNotice(`Đã gửi phản hồi cho hội thoại ${selectedConv.maHienThi}.`);
+    } catch {
+      setReplyError('Không thể gửi phản hồi. Vui lòng thử lại.');
     } finally {
       setBusyId(null);
     }
   };
 
-  const handleCloseConv = (conv) => {
-    closeConversation(conv.mahoithoai);
-    setNotice(`Đã đánh dấu hoàn tất và đóng hội thoại ${conv.maHienThi}.`);
+  const handleCloseConv = async (conv) => {
+    setBusyId(conv.mahoithoai);
+    setActionError('');
+    try {
+      await closeConversation(conv.mahoithoai);
+      setNotice(`Đã hoàn tất và đóng hội thoại ${conv.maHienThi}.`);
+    } catch {
+      setActionError('Không thể đóng hội thoại. Hãy làm mới danh sách và thử lại.');
+    } finally {
+      setBusyId(null);
+    }
   };
 
-  const handleReturnQueue = (conv) => {
-    returnConversationToQueue(conv.mahoithoai);
-    setNotice(`Đã trả hội thoại ${conv.maHienThi} về danh sách chờ.`);
-    setStatusTab('CHO_NHAN_VIEN');
-    setSelectedId(conv.mahoithoai);
+  const handleReturnQueue = async (conv) => {
+    setBusyId(conv.mahoithoai);
+    setActionError('');
+    try {
+      await returnConversationToQueue(conv.mahoithoai);
+      setNotice(`Đã trả hội thoại ${conv.maHienThi} về danh sách chờ.`);
+      setStatusTab('CHO_NHAN_VIEN');
+      setSelectedId(conv.mahoithoai);
+    } catch {
+      setActionError('Không thể trả hội thoại về danh sách chờ. Hãy làm mới và thử lại.');
+    } finally {
+      setBusyId(null);
+    }
   };
 
-  const handleReopenConv = (conv) => {
-    reopenConversation(conv.mahoithoai);
-    setNotice(`Đã mở lại hội thoại ${conv.maHienThi} vào danh sách chờ.`);
-    setStatusTab('CHO_NHAN_VIEN');
-    setSelectedId(conv.mahoithoai);
+  const handleReopenConv = async (conv) => {
+    setBusyId(conv.mahoithoai);
+    setActionError('');
+    try {
+      await reopenConversation(conv.mahoithoai);
+      setNotice(`Đã mở lại hội thoại ${conv.maHienThi} vào danh sách chờ.`);
+      setStatusTab('CHO_NHAN_VIEN');
+      setSelectedId(conv.mahoithoai);
+    } catch {
+      setActionError('Không thể mở lại hội thoại. Hãy làm mới danh sách và thử lại.');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   return (
     <AdminLayout
       activeMenu="conversations"
-      breadcrumb="HACT.  /  Vận hành cửa hàng  /  Danh sách hội thoại chờ"
+      breadcrumb="HACT.  /  Vận hành cửa hàng  /  Hội thoại hỗ trợ"
     >
       <div className="admin-page-header">
         <div>
-          <h1 className="admin-page-title">Danh sách hội thoại chờ</h1>
-          <p style={{ margin: '4px 0 0', fontSize: '14px', color: 'var(--color-muted)' }}>
-            Tiếp nhận yêu cầu chuyển hội thoại từ Chatbot AI và hỗ trợ khách hàng trực tiếp
-          </p>
+          <h1 className="admin-page-title">Hội thoại hỗ trợ khách hàng</h1>
         </div>
 
         <div className="admin-header-actions">
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => toggleMockChatbotStatus(!chatbotEnabled)}
-            title="Chuyển trạng thái mô phỏng Chatbot AI trên toàn cửa hàng (HN5-1218)"
+          <span
+            className="status-pill"
+            style={
+              chatbotEnabled
+                ? { backgroundColor: '#eef6ef', color: '#1b5e20' }
+                : { backgroundColor: '#fff8e1', color: '#8d6e00' }
+            }
           >
-            {chatbotEnabled ? <PauseCircle size={15} /> : <PlayCircle size={15} />}
-            <span>{chatbotEnabled ? 'AI: Đang bật' : 'AI: Đang tạm dừng'}</span>
-          </button>
+            {chatbotEnabled ? 'Trợ lý AI: Đang bật' : 'Trợ lý AI: Tạm dừng'}
+          </span>
+
+          {user?.vaitro === 'QUAN_TRI' && (
+            <Link to="/quan-tri/cau-hinh-chatbot" className="btn btn-secondary btn-sm">
+              <SlidersHorizontal size={15} />
+              <span>Cấu hình chatbot</span>
+            </Link>
+          )}
 
           <button
             type="button"
             className="btn btn-secondary btn-sm"
             disabled={queueLoading}
-            onClick={refreshConversations}
+            onClick={() => refreshConversations()}
           >
             <RefreshCw size={15} className={queueLoading ? 'chatbot-spin' : ''} />
             <span>Làm mới</span>
           </button>
-
-          {queueIsMock && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => {
-                resetMockConversations();
-                setNotice('Đã khôi phục bộ dữ liệu hội thoại giả lập ban đầu.');
-              }}
-            >
-              <RotateCcw size={15} />
-              <span>Khôi phục mẫu</span>
-            </button>
-          )}
         </div>
       </div>
-
-      {queueIsMock && (
-        <div className="chatbot-mock-banner">
-          <strong>Chế độ dữ liệu giả lập Frontend (Mock Data):</strong> Backend chưa bật endpoint{' '}
-          <code>GET /api/quan-tri/hoi-thoai</code>. Mọi yêu cầu chuyển nhân viên gửi từ trang sản phẩm hoặc widget chat đều tự động xuất hiện ngay tại danh sách chờ này.
-        </div>
-      )}
 
       {notice && (
         <div
@@ -275,33 +305,13 @@ export default function AdminConversationsPage() {
         </div>
       )}
 
-      {queueError && (
+      {(queueError || actionError) && (
         <div className="toast-banner" role="alert">
-          <span>{queueError}</span>
+          <span>{actionError || 'Không thể tải danh sách hội thoại. Vui lòng làm mới để thử lại.'}</span>
         </div>
       )}
 
-      {/* 4 ô KPI đồng bộ giao diện AdminOrdersPage */}
-      <div className="kpi-grid-4">
-        <div className="kpi-card">
-          <span className="kpi-label">Chờ nhân viên tiếp nhận</span>
-          <span className="kpi-value">{counts.waiting} hội thoại</span>
-        </div>
-        <div className="kpi-card">
-          <span className="kpi-label">Nhân viên đang hỗ trợ</span>
-          <span className="kpi-value">{counts.handling} hội thoại</span>
-        </div>
-        <div className="kpi-card">
-          <span className="kpi-label">AI đang tự động xử lý</span>
-          <span className="kpi-value">{counts.ai} hội thoại</span>
-        </div>
-        <div className="kpi-card">
-          <span className="kpi-label">Đã hoàn tất &amp; đóng</span>
-          <span className="kpi-value">{counts.closed} hội thoại</span>
-        </div>
-      </div>
 
-      {/* Bộ lọc trạng thái, tìm kiếm, ưu tiên và chủ đề */}
       <div className="white-card" style={{ gap: '14px' }}>
         <div className="filter-chips" role="tablist" aria-label="Lọc trạng thái hội thoại">
           <button
@@ -358,7 +368,8 @@ export default function AdminConversationsPage() {
             <input
               type="text"
               className="search-input"
-              placeholder="Tìm mã hội thoại, tên khách, SĐT, mã sản phẩm hoặc nội dung..."
+              aria-label="Tìm hội thoại"
+              placeholder="Tìm khách hàng, sản phẩm, đơn hàng hoặc tin nhắn…"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
@@ -398,35 +409,28 @@ export default function AdminConversationsPage() {
         </div>
       </div>
 
-      {/* Khu vực làm việc 2 cột: Danh sách hội thoại chờ <-> Chi tiết & Phản hồi */}
-      <div className="conversations-workspace">
-        {/* Cột trái: Hàng đợi hội thoại */}
+      {/* Không gian làm việc 3 cột theo Figma AI-04: Danh sách | Luồng chat | Ngữ cảnh đơn & SP */}
+      <div className="conversations-workspace conversations-workspace--3col">
         <div className="white-card conv-queue-panel">
           <div className="conv-queue-head">
-            <strong>
-              Danh sách ({filteredList.length})
-            </strong>
+            <strong>Danh sách ({filteredList.length})</strong>
             <span style={{ fontSize: '12px', color: 'var(--color-muted)' }}>
-              {statusTab === 'CHO_NHAN_VIEN' ? 'Ưu tiên hội thoại gấp lên đầu' : 'Mới cập nhật nhất'}
+              {statusTab === 'CHO_NHAN_VIEN' ? 'Ưu tiên yêu cầu gấp' : 'Mới nhất'}
             </span>
           </div>
 
           {queueLoading ? (
             <p style={{ margin: '12px 0', color: 'var(--color-muted)', fontSize: '14px' }}>
-              Đang tải danh sách hội thoại chờ...
+              Đang tải dữ liệu hội thoại...
             </p>
-          ) : filteredList.length === 0 ? (
+          ) : queueError && !filteredList.length ? null : filteredList.length === 0 ? (
             <div className="empty-state-box" style={{ border: 'none', padding: '32px 16px' }}>
               <CheckCircle2 size={32} color="#1b5e20" />
-              <h3 style={{ margin: 0, fontSize: '16px' }}>
-                {statusTab === 'CHO_NHAN_VIEN'
-                  ? 'Không có hội thoại nào đang chờ tiếp nhận'
-                  : 'Không có hội thoại khớp bộ lọc'}
-              </h3>
+              <h3 style={{ margin: 0, fontSize: '16px' }}>Không có hội thoại</h3>
               <p style={{ margin: 0, fontSize: '13px', color: 'var(--color-muted)' }}>
                 {hasFilters
-                  ? 'Thử xóa từ khóa hoặc đặt lại bộ lọc để xem thêm.'
-                  : 'Tất cả yêu cầu của khách hàng trong mục này đã được xử lý.'}
+                  ? 'Thử xóa từ khóa hoặc đặt lại bộ lọc.'
+                  : 'Hiện chưa có hội thoại nào trong trạng thái này.'}
               </p>
               {hasFilters && (
                 <button type="button" className="btn btn-secondary btn-sm" onClick={handleResetFilters}>
@@ -438,7 +442,7 @@ export default function AdminConversationsPage() {
             <div className="conv-queue-list">
               {filteredList.map((conv) => {
                 const statusMeta =
-                  CONVERSATION_STATUS_META[conv.trangthai] || CONVERSATION_STATUS_META.CHO_NHAN_VIEN;
+                  CONVERSATION_STATUS_META[conv.trangthai] || CONVERSATION_STATUS_META.AI_DANG_XU_LY;
                 const isSelected = conv.mahoithoai === selectedId;
                 const latestMsg = conv.tinNhan?.[conv.tinNhan.length - 1];
                 const isUrgent = conv.mucDoUuTien === 'GAP';
@@ -481,7 +485,7 @@ export default function AdminConversationsPage() {
                       <span className="conv-topic-tag">{conv.chuDeLabel}</span>
                       {conv.sanPham && (
                         <span className="conv-product-tag">
-                          {conv.sanPham.id} · {conv.sanPham.name}
+                          {conv.sanPham.sku || conv.sanPham.id}
                         </span>
                       )}
                     </div>
@@ -502,7 +506,7 @@ export default function AdminConversationsPage() {
                           }}
                         >
                           <Headphones size={14} />
-                          <span>{isBusy ? 'Đang nhận...' : 'Tiếp nhận ngay'}</span>
+                          <span>{isBusy ? 'Đang tiếp nhận...' : 'Tiếp nhận ngay'}</span>
                         </button>
                       </div>
                     )}
@@ -513,54 +517,40 @@ export default function AdminConversationsPage() {
           )}
         </div>
 
-        {/* Cột phải: Chi tiết hội thoại & Khung trả lời của nhân viên */}
+        {/* Cột giữa: Chi tiết nội dung chat & Form phản hồi */}
         <div className="white-card conv-detail-panel">
           {!selectedConv ? (
-            <div className="empty-state-box" style={{ border: 'none', padding: '56px 20px' }}>
+            <div className="empty-state-box" style={{ border: 'none', margin: 'auto' }}>
               <MessageSquare size={36} color="var(--color-muted)" />
-              <h3 style={{ margin: 0, fontSize: '18px' }}>Chọn một hội thoại để xem chi tiết</h3>
-              <p style={{ margin: 0, fontSize: '14px', color: 'var(--color-muted)' }}>
-                Lịch sử tin nhắn với Chatbot AI, thông tin sản phẩm khách đang xem và khung trả lời sẽ hiển thị tại đây.
-              </p>
+              <h3 style={{ margin: 0 }}>Chọn một hội thoại để xem chi tiết</h3>
             </div>
           ) : (
             <>
               <div className="conv-detail-header">
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <h2 style={{ margin: 0, fontSize: '20px' }}>
-                      {selectedConv.khachHang?.hoten}
+                    <h2 style={{ margin: 0, fontSize: '18px' }}>
+                      {selectedConv.maHienThi} · {selectedConv.khachHang?.hoten}
                     </h2>
-                    <span className="conv-code-tag">{selectedConv.maHienThi}</span>
-                    {selectedConv.mucDoUuTien === 'GAP' && (
-                      <span className="conv-urgent-badge">Cần hỗ trợ gấp</span>
-                    )}
                     <span
                       className="status-pill"
-                      style={{
-                        ...(CONVERSATION_STATUS_META[selectedConv.trangthai]?.style || {}),
-                        padding: '3px 10px',
-                        fontSize: '12px',
-                      }}
+                      style={
+                        (CONVERSATION_STATUS_META[selectedConv.trangthai] || CONVERSATION_STATUS_META.AI_DANG_XU_LY)
+                          .style
+                      }
                     >
-                      {CONVERSATION_STATUS_META[selectedConv.trangthai]?.label || selectedConv.trangthai}
+                      {(CONVERSATION_STATUS_META[selectedConv.trangthai] || CONVERSATION_STATUS_META.AI_DANG_XU_LY).label}
                     </span>
                   </div>
-                  <div className="conv-detail-submeta">
-                    <span>Liên hệ: <strong>{selectedConv.khachHang?.lienHe}</strong></span>
-                    {selectedConv.khachHang?.email && (
-                      <span>Email: {selectedConv.khachHang.email}</span>
-                    )}
-                    <span>Chủ đề: {selectedConv.chuDeLabel}</span>
+                  <div style={{ fontSize: '13px', color: 'var(--color-muted)', marginTop: '4px' }}>
+                    <span>Liên hệ: {selectedConv.khachHang?.lienHe}</span>
                     {selectedConv.nhanVienTiepNhan && (
-                      <span>
-                        Phụ trách: <strong>{selectedConv.nhanVienTiepNhan}</strong>
-                      </span>
+                      <span> · Phụ trách: <strong>{selectedConv.nhanVienTiepNhan}</strong></span>
                     )}
                   </div>
                 </div>
 
-                <div className="conv-detail-actions">
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   {selectedConv.trangthai === 'CHO_NHAN_VIEN' && (
                     <button
                       type="button"
@@ -568,9 +558,31 @@ export default function AdminConversationsPage() {
                       disabled={busyId === selectedConv.mahoithoai}
                       onClick={() => handleClaim(selectedConv)}
                     >
-                      <UserCheck size={15} />
+                      <Headphones size={15} />
                       <span>Tiếp nhận hội thoại</span>
                     </button>
+                  )}
+
+                  {selectedConv.trangthai === 'NHAN_VIEN_DANG_XU_LY' && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={busyId === selectedConv.mahoithoai}
+                        onClick={() => handleReturnQueue(selectedConv)}
+                      >
+                        Trả về chờ
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline-danger btn-sm"
+                        disabled={busyId === selectedConv.mahoithoai}
+                        onClick={() => handleCloseConv(selectedConv)}
+                      >
+                        <XCircle size={15} />
+                        <span>Đóng hội thoại</span>
+                      </button>
+                    </>
                   )}
 
                   {selectedConv.trangthai === 'AI_DANG_XU_LY' && (
@@ -581,88 +593,30 @@ export default function AdminConversationsPage() {
                       onClick={() => handleClaim(selectedConv)}
                     >
                       <Headphones size={15} />
-                      <span>Can thiệp hỗ trợ</span>
+                      <span>Can thiệp &amp; tiếp nhận</span>
                     </button>
-                  )}
-
-                  {selectedConv.trangthai === 'NHAN_VIEN_DANG_XU_LY' && (
-                    <>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => handleReturnQueue(selectedConv)}
-                      >
-                        <Clock size={14} />
-                        <span>Trả về hàng chờ</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        onClick={() => handleCloseConv(selectedConv)}
-                      >
-                        <CheckCircle2 size={14} />
-                        <span>Hoàn tất &amp; Đóng</span>
-                      </button>
-                    </>
                   )}
 
                   {selectedConv.trangthai === 'DA_DONG' && (
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
+                      disabled={busyId === selectedConv.mahoithoai}
                       onClick={() => handleReopenConv(selectedConv)}
                     >
-                      <RotateCcw size={14} />
-                      <span>Mở lại hội thoại</span>
+                      Mở lại hội thoại
                     </button>
                   )}
                 </div>
               </div>
 
-              {/* Thẻ sản phẩm khách đang xem + lý do chuyển */}
-              {(selectedConv.sanPham || selectedConv.lyDoChuyen) && (
-                <div className="conv-context-strip">
-                  {selectedConv.sanPham && (
-                    <div className="conv-context-product">
-                      <img
-                        src={selectedConv.sanPham.image || '/images/ao-somi-poplin-trang.png'}
-                        alt={selectedConv.sanPham.name}
-                        className="conv-context-img"
-                      />
-                      <div>
-                        <strong>
-                          {selectedConv.sanPham.id} · {selectedConv.sanPham.name}
-                        </strong>
-                        <div style={{ fontSize: '12px', color: 'var(--color-muted)' }}>
-                          {selectedConv.sanPham.sku && `${selectedConv.sanPham.sku} · `}
-                          {selectedConv.sanPham.color}/{selectedConv.sanPham.size}
-                          {selectedConv.sanPham.price
-                            ? ` · ${formatVND(selectedConv.sanPham.price)}`
-                            : ''}
-                        </div>
-                        <Link
-                          to={`/san-pham/${selectedConv.sanPham.id}`}
-                          className="link-inline-btn"
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}
-                        >
-                          <span>Xem trang sản phẩm</span>
-                          <ExternalLink size={12} />
-                        </Link>
-                      </div>
-                    </div>
-                  )}
-
-                  {selectedConv.lyDoChuyen && (
-                    <div className="conv-handoff-reason">
-                      <span className="conv-handoff-reason-label">Nội dung yêu cầu hỗ trợ:</span>
-                      <p style={{ margin: '2px 0 0', fontSize: '13px' }}>{selectedConv.lyDoChuyen}</p>
-                    </div>
-                  )}
+              {selectedConv.lyDoChuyen && (
+                <div className="conv-reason-box">
+                  <strong>Lý do chuyển nhân viên:</strong> {selectedConv.lyDoChuyen}
                 </div>
               )}
 
-              {/* Nội dung lịch sử hội thoại */}
-              <div className="conv-transcript" ref={detailScrollRef}>
+              <div className="conv-messages-thread" ref={detailScrollRef}>
                 {(selectedConv.tinNhan || []).map((msg) => {
                   if (msg.nguoigui === 'HE_THONG') {
                     return (
@@ -672,77 +626,67 @@ export default function AdminConversationsPage() {
                     );
                   }
                   const isStaff = msg.nguoigui === 'NHAN_VIEN';
-                  const isAi = msg.nguoigui === 'CHATBOT_AI';
+                  const isCustomer = msg.nguoigui === 'KHACH_HANG';
                   return (
                     <div
                       key={msg.id}
-                      className={`chat-msg-row ${isStaff ? 'chat-msg-row--user' : 'chat-msg-row--bot'}`}
+                      className={`conv-msg-row ${
+                        isStaff
+                          ? 'conv-msg-row--staff'
+                          : isCustomer
+                          ? 'conv-msg-row--customer'
+                          : 'conv-msg-row--ai'
+                      }`}
                     >
-                      <div className="chat-msg-sender">
-                        {SENDER_LABELS[msg.nguoigui] || msg.nguoigui}
-                        <span className="chat-msg-time">{formatClockTime(msg.thoigian)}</span>
+                      <div className="conv-msg-meta">
+                        <span>
+                          {isStaff
+                            ? selectedConv.nhanVienTiepNhan || 'Nhân viên HACT'
+                            : isCustomer
+                            ? selectedConv.khachHang?.hoten || 'Khách hàng'
+                            : 'Trợ lý AI HACT'}
+                        </span>
+                        <span>{formatClockTime(msg.thoigian)}</span>
                       </div>
-                      <div
-                        className={`chat-bubble ${
-                          isStaff
-                            ? 'chat-bubble--user'
-                            : isAi
-                            ? 'chat-bubble--ai-log'
-                            : 'chat-bubble--bot'
-                        }`}
-                      >
-                        {msg.noidung}
-                      </div>
+                      <div className="conv-msg-bubble">{msg.noidung}</div>
                     </div>
                   );
                 })}
               </div>
 
-              {/* Khung phản hồi của nhân viên */}
               {selectedConv.trangthai === 'DA_DONG' ? (
-                <div className="conv-closed-bar">
-                  <XCircle size={16} />
-                  <span>Hội thoại này đã đóng. Bấm &ldquo;Mở lại hội thoại&rdquo; nếu cần tiếp tục hỗ trợ khách.</span>
-                </div>
-              ) : selectedConv.trangthai === 'CHO_NHAN_VIEN' ? (
-                <div className="conv-claim-prompt">
-                  <span>
-                    Hội thoại đang ở hàng chờ. Bấm <strong>Tiếp nhận hội thoại</strong> để gán về bạn và bắt đầu trả lời khách hàng.
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    disabled={busyId === selectedConv.mahoithoai}
-                    onClick={() => handleClaim(selectedConv)}
-                  >
-                    <UserCheck size={15} />
-                    <span>Tiếp nhận ngay</span>
-                  </button>
+                <div className="surface-card" style={{ padding: '12px 16px', fontSize: '13px', color: 'var(--color-muted)' }}>
+                  Hội thoại đã được đóng. Nhấn <strong>Mở lại hội thoại</strong> để tiếp tục hỗ trợ khách.
                 </div>
               ) : (
-                <form className="conv-reply-box" onSubmit={handleSendReply} noValidate>
-                  <div className="conv-quick-replies">
-                    {STAFF_QUICK_REPLIES.map((tpl) => (
+                <form className="conv-reply-box" onSubmit={handleSendReply}>
+                  <div className="filter-chips">
+                    {STAFF_QUICK_REPLIES.map((qr) => (
                       <button
-                        key={tpl.label}
+                        key={qr.label}
                         type="button"
                         className="chat-mini-chip"
-                        title={tpl.text}
                         onClick={() => {
-                          setReplyText(tpl.text);
-                          setReplyError('');
+                          setReplyText(qr.text);
+                          if (replyError) setReplyError('');
                         }}
                       >
-                        {tpl.label}
+                        {qr.label}
                       </button>
                     ))}
                   </div>
 
+                  {replyError && <div className="field-error-text">{replyError}</div>}
+
                   <div className="conv-reply-row">
-                    <input
-                      type="text"
-                      className="form-input"
-                      placeholder={`Nhập phản hồi gửi tới ${selectedConv.khachHang?.hoten}...`}
+                    <textarea
+                      className="form-input conv-reply-textarea"
+                      rows={2}
+                      placeholder={
+                        selectedConv.trangthai === 'CHO_NHAN_VIEN'
+                          ? 'Nhập phản hồi (gửi tin nhắn sẽ tự động tiếp nhận hội thoại)...'
+                          : 'Nhập nội dung phản hồi gửi khách hàng...'
+                      }
                       value={replyText}
                       onChange={(e) => {
                         setReplyText(e.target.value);
@@ -754,23 +698,131 @@ export default function AdminConversationsPage() {
                       className="btn btn-primary"
                       disabled={busyId === selectedConv.mahoithoai}
                     >
-                      <Send size={15} />
-                      <span>Gửi phản hồi</span>
+                      <Send size={16} />
+                      <span>{busyId === selectedConv.mahoithoai ? 'Đang gửi...' : 'Gửi phản hồi'}</span>
                     </button>
                   </div>
-
-                  {replyError && (
-                    <span
-                      className="field-error-text"
-                      role="alert"
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                    >
-                      <AlertCircle size={13} />
-                      <span>{replyError}</span>
-                    </span>
-                  )}
                 </form>
               )}
+            </>
+          )}
+        </div>
+
+        {/* Cột phải: Ngữ cảnh Khách hàng, Sản phẩm SKU & Đơn hàng thực từ MySQL (Figma AI-04) */}
+        <div className="white-card conv-context-panel">
+          {!selectedConv ? (
+            <p style={{ margin: 0, fontSize: '13px', color: 'var(--color-muted)' }}>
+              Chưa chọn hội thoại.
+            </p>
+          ) : (
+            <>
+              <div className="conv-context-block">
+                <div className="conv-context-title">
+                  <User size={15} />
+                  <span>Thông tin khách hàng</span>
+                </div>
+                <div className="kv-row">
+                  <span className="kv-key">Họ tên</span>
+                  <span className="kv-val">{selectedConv.khachHang?.hoten}</span>
+                </div>
+                <div className="kv-row">
+                  <span className="kv-key">
+                    <Phone size={12} style={{ marginRight: '4px', verticalAlign: '-1px' }} />
+                    Liên hệ
+                  </span>
+                  <span className="kv-val">{selectedConv.khachHang?.lienHe}</span>
+                </div>
+                {selectedConv.khachHang?.email && (
+                  <div className="kv-row">
+                    <span className="kv-key">Email</span>
+                    <span className="kv-val">{selectedConv.khachHang.email}</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="conv-context-block">
+                <div className="conv-context-title">
+                  <ShoppingBag size={15} />
+                  <span>Sản phẩm quan tâm</span>
+                </div>
+                {selectedConv.sanPham ? (
+                  <div className="conv-product-card">
+                    {selectedConv.sanPham.image && (
+                      <img
+                        src={selectedConv.sanPham.image}
+                        alt={selectedConv.sanPham.name}
+                        className="conv-product-thumb"
+                      />
+                    )}
+                    <div style={{ fontSize: '13px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                      <strong>
+                        {selectedConv.sanPham.id} · {selectedConv.sanPham.name}
+                      </strong>
+                      {selectedConv.sanPham.sku && (
+                        <span>
+                          Mã biến thể: <strong>{selectedConv.sanPham.sku}</strong>
+                          {[selectedConv.sanPham.color, selectedConv.sanPham.size].filter(Boolean).map(value => ` · ${value}`)}
+                        </span>
+                      )}
+                      {selectedConv.sanPham.price != null && <span>Giá: <strong>{formatVND(selectedConv.sanPham.price)}</strong></span>}
+                      {selectedConv.sanPham.stock != null && <span>Tồn kho: <strong>{selectedConv.sanPham.stock}</strong></span>}
+                    </div>
+                  </div>
+                ) : (
+                  <p style={{ margin: 0, fontSize: '13px', color: 'var(--color-muted)' }}>
+                    Khách chưa gắn sản phẩm cụ thể trong phiên chat này.
+                  </p>
+                )}
+              </div>
+
+              <div className="conv-context-block">
+                <div className="conv-context-title">
+                  <Package size={15} />
+                  <span>Đơn hàng liên quan</span>
+                </div>
+                {selectedConv.donHangLienQuan ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div className="kv-row">
+                      <span className="kv-key">Mã đơn</span>
+                      <span className="kv-val" style={{ fontWeight: 700 }}>
+                        {selectedConv.donHangLienQuan.madon}
+                      </span>
+                    </div>
+                    <div className="kv-row">
+                      <span className="kv-key">Tổng tiền</span>
+                      <span className="kv-val">{formatVND(selectedConv.donHangLienQuan.tongtien)}</span>
+                    </div>
+                    <div className="kv-row">
+                      <span className="kv-key">Trạng thái</span>
+                      <span
+                        className="status-pill"
+                        style={getOrderStatusStyle(selectedConv.donHangLienQuan.trangthaidon)}
+                      >
+                        {formatOrderStatusLabel(selectedConv.donHangLienQuan.trangthaidon)}
+                      </span>
+                    </div>
+                    <div className="kv-row">
+                      <span className="kv-key">Thanh toán</span>
+                      <span
+                        className="status-pill"
+                        style={getPaymentStatusStyle(selectedConv.donHangLienQuan.trangthaithanhtoan)}
+                      >
+                        {formatPaymentStatusLabel(selectedConv.donHangLienQuan.trangthaithanhtoan)}
+                      </span>
+                    </div>
+                    <Link
+                      to={`/quan-tri/don-hang/${selectedConv.donHangLienQuan.madon}`}
+                      className="btn btn-secondary btn-sm btn-full"
+                    >
+                      Mở chi tiết đơn hàng
+                    </Link>
+                  </div>
+                ) : (
+                  <p style={{ margin: 0, fontSize: '13px', color: 'var(--color-muted)' }}>
+                    Chưa phát hiện mã đơn hàng liên quan.
+                  </p>
+                )}
+              </div>
             </>
           )}
         </div>

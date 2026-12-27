@@ -41,7 +41,7 @@ export default function HandoffButton({
           className="link-inline-btn"
           onClick={cancelWaitingRequest}
         >
-          Quay lại AI
+          Bắt đầu hội thoại mới
         </button>
       </div>
     );

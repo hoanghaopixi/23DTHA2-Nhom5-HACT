@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, Check, ChevronDown, ChevronUp, MessageCircle, Ruler, Sparkles } from 'lucide-react';
-import { CHATBOT_SIZE_CHART_MOCK, SIZE_FINDER_PRESETS } from '../../data/chatbotMockData';
-import { recommendSizeFromMetrics, resolveCategoryKey } from '../../utils/chatbotSizeEngine';
+import { HACT_SIZE_CHARTS, recommendSizeFromMetrics, resolveCategoryKey } from '../../utils/chatbotSizeEngine';
 import HandoffButton from './HandoffButton';
 
 // HN5-1091: Tìm kích cỡ phù hợp (dùng trong khung chat trang sản phẩm & mở rộng trên ChatWidget)
@@ -11,21 +10,21 @@ export default function SizeFinderPanel({
   onApplyRecommendedSize,
   onSendResultToChat,
 }) {
-  const defaultCategory = resolveCategoryKey(product);
+  const defaultCategory = product ? resolveCategoryKey(product) : '';
   const [categoryKey, setCategoryKey] = useState(defaultCategory);
   const [heightCm, setHeightCm] = useState('');
   const [weightKg, setWeightKg] = useState('');
   const [chestCm, setChestCm] = useState('');
   const [waistCm, setWaistCm] = useState('');
   const [hipCm, setHipCm] = useState('');
-  const [fitPreference, setFitPreference] = useState('vua-van');
+  const [fitPreference, setFitPreference] = useState('');
   const [showMeasurements, setShowMeasurements] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
   const [appliedNotice, setAppliedNotice] = useState('');
 
   useEffect(() => {
-    setCategoryKey(resolveCategoryKey(product));
+    setCategoryKey(product ? resolveCategoryKey(product) : '');
     setResult(null);
     setAppliedNotice('');
   }, [product?.id]);
@@ -35,6 +34,7 @@ export default function SizeFinderPanel({
     setError('');
     setAppliedNotice('');
 
+    if (!categoryKey) { setError('Vui lòng chọn nhóm sản phẩm cần tìm size.'); return; }
     const rec = recommendSizeFromMetrics({
       categoryKey,
       productId: product?.id || '',
@@ -55,28 +55,6 @@ export default function SizeFinderPanel({
     setResult(rec);
   };
 
-  const handleApplyPreset = (preset) => {
-    setHeightCm(preset.heightCm);
-    setWeightKg(preset.weightKg);
-    setChestCm(preset.chestCm);
-    setWaistCm(preset.waistCm);
-    setHipCm(preset.hipCm);
-    setError('');
-    setAppliedNotice('');
-    const rec = recommendSizeFromMetrics({
-      categoryKey,
-      productId: product?.id || '',
-      heightCm: preset.heightCm,
-      weightKg: preset.weightKg,
-      chestCm: preset.chestCm,
-      waistCm: preset.waistCm,
-      hipCm: preset.hipCm,
-      fitPreference,
-      variants: product?.variants || [],
-    });
-    if (rec.ok) setResult(rec);
-  };
-
   const buildQuerySummary = () => {
     const parts = [];
     if (heightCm) parts.push(`cao ${heightCm}cm`);
@@ -84,10 +62,9 @@ export default function SizeFinderPanel({
     if (chestCm) parts.push(`ngực ${chestCm}cm`);
     if (waistCm) parts.push(`eo ${waistCm}cm`);
     if (hipCm) parts.push(`mông ${hipCm}cm`);
-    const targetName = product ? product.name : CHATBOT_SIZE_CHART_MOCK[categoryKey]?.label;
-    return `Tìm size phù hợp cho ${targetName}: ${parts.join(', ')} (${
-      fitPreference === 'thoai-mai' ? 'thích mặc rộng thoải mái' : 'mặc vừa vặn'
-    }).`;
+    const targetName = product ? product.name : HACT_SIZE_CHARTS[categoryKey]?.label;
+    if (fitPreference) parts.push(fitPreference === 'thoai-mai' ? 'thích mặc rộng thoải mái' : 'mặc vừa vặn');
+    return `Tìm size phù hợp cho ${targetName}: ${parts.join(', ')}.`;
   };
 
   const canApplyToProduct = Boolean(
@@ -103,27 +80,15 @@ export default function SizeFinderPanel({
           <Ruler size={18} color="var(--color-primary)" />
           <strong>Tìm kích cỡ phù hợp (S · M · L)</strong>
         </div>
-        <span className="chatbot-mock-tag">Chuẩn bảng size HACT</span>
+        <span
+          className="status-pill"
+          style={{ backgroundColor: 'var(--color-surface)', color: 'var(--color-text)' }}
+        >
+          Chuẩn bảng size HACT
+        </span>
       </div>
 
-      {/* Nút thử nhanh theo các nhóm vóc dáng phổ biến */}
-      <div className="size-finder-presets">
-        <span className="size-finder-hint">Chọn nhanh vóc dáng mẫu:</span>
-        <div className="filter-chips">
-          {SIZE_FINDER_PRESETS.map((preset) => (
-            <button
-              key={preset.label}
-              type="button"
-              className="chip-btn size-finder-preset-chip"
-              onClick={() => handleApplyPreset(preset)}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <form onSubmit={handleCalculate} className="size-finder-form" noValidate>
+      <form onChange={() => { setResult(null); setAppliedNotice(''); }} onSubmit={handleCalculate} className="size-finder-form" noValidate>
         {!product && (
           <div className="form-field">
             <label className="form-label" htmlFor="sf-category">
@@ -135,7 +100,8 @@ export default function SizeFinderPanel({
               value={categoryKey}
               onChange={(e) => setCategoryKey(e.target.value)}
             >
-              {Object.values(CHATBOT_SIZE_CHART_MOCK).map((cat) => (
+              <option value="">Chọn nhóm sản phẩm</option>
+              {Object.values(HACT_SIZE_CHARTS).map((cat) => (
                 <option key={cat.key} value={cat.key}>
                   {cat.label}
                 </option>
@@ -184,14 +150,14 @@ export default function SizeFinderPanel({
             <button
               type="button"
               className={`chip-btn ${fitPreference === 'vua-van' ? 'active' : ''}`}
-              onClick={() => setFitPreference('vua-van')}
+              onClick={() => { setFitPreference('vua-van'); setResult(null); }}
             >
               Vừa vặn chuẩn công sở
             </button>
             <button
               type="button"
               className={`chip-btn ${fitPreference === 'thoai-mai' ? 'active' : ''}`}
-              onClick={() => setFitPreference('thoai-mai')}
+              onClick={() => { setFitPreference('thoai-mai'); setResult(null); }}
             >
               Thoải mái rộng nhẹ
             </button>

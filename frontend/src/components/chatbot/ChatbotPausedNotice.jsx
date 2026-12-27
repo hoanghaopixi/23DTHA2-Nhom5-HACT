@@ -1,17 +1,15 @@
 import React from 'react';
-import { Clock, Mail, PauseCircle, Phone, RefreshCw } from 'lucide-react';
+import { PauseCircle, Phone, RefreshCw } from 'lucide-react';
 import { useChatbot } from '../../context/ChatbotContext';
 import HandoffButton from './HandoffButton';
 
-// HN5-1218: Tạo thông báo chatbot tạm dừng (dùng chung cho ChatWidget nổi & khung chat trang sản phẩm)
+// HN5-1218: Thông báo trạng thái Trợ lý AI tạm dừng (dữ liệu từ bảng cauhinhhethong)
 export default function ChatbotPausedNotice({ compact = false, onRequestHandoff }) {
   const {
     pausedInfo,
     statusLoading,
     statusError,
-    isMockMode,
     refreshChatbotStatus,
-    toggleMockChatbotStatus,
   } = useChatbot();
 
   return (
@@ -27,9 +25,6 @@ export default function ChatbotPausedNotice({ compact = false, onRequestHandoff 
         <div className="chatbot-paused-title-wrap">
           <div className="chatbot-paused-badges">
             <span className="status-pill chatbot-paused-pill">Chatbot AI đang tạm dừng</span>
-            {isMockMode && (
-              <span className="chatbot-mock-tag">Mô phỏng Frontend</span>
-            )}
           </div>
           <h3 className="chatbot-paused-title">Trợ lý tự động HACT tạm ngưng phản hồi</h3>
         </div>
@@ -37,24 +32,7 @@ export default function ChatbotPausedNotice({ compact = false, onRequestHandoff 
 
       <p className="chatbot-paused-desc">{pausedInfo.defaultPauseReason}</p>
 
-      <div className="chatbot-paused-meta">
-        <div className="chatbot-paused-meta-item">
-          <Clock size={15} />
-          <span>{pausedInfo.estimatedResume} · Giờ hỗ trợ: {pausedInfo.workingHours}</span>
-        </div>
-        <div className="chatbot-paused-meta-item">
-          <Phone size={15} />
-          <span>
-            Hotline: <strong>{pausedInfo.hotline}</strong>
-          </span>
-        </div>
-        <div className="chatbot-paused-meta-item">
-          <Mail size={15} />
-          <span>
-            Email CSKH: <strong>{pausedInfo.email}</strong>
-          </span>
-        </div>
-      </div>
+      {pausedInfo.hotline && <p><Phone size={15} /> Hotline: {pausedInfo.hotline}</p>}
 
       {statusError && (
         <div className="field-error-text" role="alert">
@@ -84,16 +62,6 @@ export default function ChatbotPausedNotice({ compact = false, onRequestHandoff 
           <RefreshCw size={15} className={statusLoading ? 'chatbot-spin' : ''} />
           <span>{statusLoading ? 'Đang kiểm tra...' : 'Kiểm tra lại trạng thái'}</span>
         </button>
-
-        {isMockMode && (
-          <button
-            type="button"
-            className="link-inline-btn"
-            onClick={() => toggleMockChatbotStatus(true)}
-          >
-            Bật lại Chatbot (Demo Frontend)
-          </button>
-        )}
       </div>
     </div>
   );
