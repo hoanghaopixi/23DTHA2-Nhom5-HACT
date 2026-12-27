@@ -62,7 +62,8 @@ public class ChatbotTuVanService {
         }
         String rawQuestion = body.get("noidung") != null ? body.get("noidung").toString() : "";
         String cleanQuestion = filterService.validateAndSanitizeUserQuestion(rawQuestion);
-        String phoneVerify = body.get("soDienThoaiXacThuc") != null ? body.get("soDienThoaiXacThuc").toString().trim() : "";
+        String phoneVerify = body.get("soDienThoaiXacThuc") != null ? body.get("soDienThoaiXacThuc").toString().trim()
+                : "";
 
         Long requestedConvId = parseOptionalLong(body.get("mahoithoai"));
         Optional<NguoiDung> callerOpt = sessionService.resolveUser(authHeader);
@@ -70,21 +71,20 @@ public class ChatbotTuVanService {
 
         HoiThoaiChatbot conv = resolveOrCreateConversation(requestedConvId, callerOpt.orElse(null), cleanSession);
 
-        // Chặn trả lời AI khi Chatbot đang tạm dừng (trừ khi nhân viên đã tiếp nhận hội thoại đó)
+        // Chặn trả lời AI khi Chatbot đang tạm dừng (trừ khi nhân viên đã tiếp nhận hội
+        // thoại đó)
         if (!trangThaiService.isChatbotEnabled()
                 && "AI_DANG_XU_LY".equalsIgnoreCase(conv.getTrangthai())) {
             throw new NghiepVuException(HttpStatus.SERVICE_UNAVAILABLE, trangThaiService.getPausedNoticeMessage());
         }
 
-        // Cập nhật ngữ cảnh sản phẩm / biến thể SKU đang xem nếu khách chuyển trang sản phẩm
-        String maMau = body.get("mamau") != null ? body.get("mamau").toString().trim().toUpperCase(Locale.ROOT) : "";
-        String maSku = body.get("masku") != null ? body.get("masku").toString().trim().toUpperCase(Locale.ROOT) : "";
-        if (!maMau.isBlank()) conv.setMamau(maMau);
-        if (!maSku.isBlank()) conv.setMasku(maSku);
+        // Cập nhật ngữ cảnh sản phẩm / biến thể SKU đang xem nếu khách chuyển trang sản
+        // phẩm
+        ProductContext context = applyProductContext(conv, Objects.toString(body.get("mamau"), ""),
+                Objects.toString(body.get("masku"), ""));
 
         List<TinNhanChatbot> historyBefore = new ArrayList<>(
-                tinNhanRepository.findByHoithoai_MahoithoaiOrderByThoigianAscMatinnhanAsc(conv.getMahoithoai())
-        );
+                tinNhanRepository.findByHoithoai_MahoithoaiOrderByThoigianAscMatinnhanAsc(conv.getMahoithoai()));
 
         TinNhanChatbot userMsg = new TinNhanChatbot();
         userMsg.setHoithoai(conv);
@@ -92,7 +92,8 @@ public class ChatbotTuVanService {
         userMsg.setNoidung(cleanQuestion);
         tinNhanRepository.saveAndFlush(userMsg);
 
-        // Nếu hội thoại đang chờ nhân viên hoặc đã do nhân viên tiếp nhận -> giữ trong hộp thư, không để AI chen ngang
+        // Nếu hội thoại đang chờ nhân viên hoặc đã do nhân viên tiếp nhận -> giữ trong
+        // hộp thư, không để AI chen ngang
         if ("CHO_NHAN_VIEN".equalsIgnoreCase(conv.getTrangthai())
                 || "NHAN_VIEN_DANG_XU_LY".equalsIgnoreCase(conv.getTrangthai())) {
             conv.setNgaycapnhat(LocalDateTime.now());
@@ -106,27 +107,25 @@ public class ChatbotTuVanService {
             res.put("traLoi", "CHO_NHAN_VIEN".equalsIgnoreCase(conv.getTrangthai())
                     ? "Tin nhắn của bạn đã được bổ sung vào hàng chờ nhân viên HACT."
                     : "Tin nhắn của bạn đã được gửi trực tiếp tới nhân viên đang hỗ trợ.");
+            context.addCodes(res);
             res.put("daChuyenNhanVien", true);
             res.put("goiYChuyenNhanVien", false);
             res.put("tinNhan", allMsgs);
             return res;
         }
 
-        // Nếu khách từng đóng hội thoại trước đó và nhắn tiếp câu mới -> mở lại luồng AI
+        // Nếu khách từng đóng hội thoại trước đó và nhắn tiếp câu mới -> mở lại luồng
+        // AI
         if ("DA_DONG".equalsIgnoreCase(conv.getTrangthai())) {
             conv.setTrangthai("AI_DANG_XU_LY");
         }
-
-        SanPham activeProduct = resolveActiveProduct(conv.getMamau(), conv.getMasku());
-        BienTheSanPham activeVariant = resolveActiveVariant(conv.getMasku());
 
         String questionForModel = phoneVerify.isBlank()
                 ? cleanQuestion
                 : cleanQuestion + " (SĐT xác thực: " + phoneVerify + ")";
 
         GeminiApiClientService.GeminiReplyResult replyResult = geminiClientService.generateGroundedReply(
-                authHeader, guestOrderToken, questionForModel, historyBefore, activeProduct, activeVariant
-        );
+                authHeader, guestOrderToken, questionForModel, historyBefore, context.product(), context.variant());
 
         TinNhanChatbot botMsg = new TinNhanChatbot();
         botMsg.setHoithoai(conv);
@@ -143,6 +142,7 @@ public class ChatbotTuVanService {
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("mahoithoai", conv.getMahoithoai());
         response.put("trangthai", conv.getTrangthai());
+        context.addCodes(response);
         response.put("traLoi", replyResult.traLoi());
         response.put("moHinh", replyResult.moHinh());
         response.put("suDungGeminiApi", replyResult.suDungGeminiApi());
@@ -169,8 +169,7 @@ public class ChatbotTuVanService {
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("mahoithoai", conv.getMahoithoai());
         res.put("trangthai", conv.getTrangthai());
-        res.put("mamau", conv.getMamau());
-        res.put("masku", conv.getMasku());
+        readProductContext(conv).addCodes(res);
         res.put("ngaytao", conv.getNgaytao());
         res.put("ngaycapnhat", conv.getNgaycapnhat());
         res.put("tinNhan", msgs);
@@ -196,24 +195,19 @@ public class ChatbotTuVanService {
             if (opt.isPresent()) {
                 HoiThoaiChatbot existing = opt.get();
                 if (canAccessConversation(caller, cleanSession, existing)) {
-                    if (caller != null && existing.getManguoidung() == null) {
+                    if (caller != null && existing.getManguoidung() == null
+                            && !sessionService.hasRole(caller, "QUAN_TRI", "NHAN_VIEN")) {
                         existing.setManguoidung(caller.getManguoidung());
+                        existing.setMaphien(null);
+                        return hoiThoaiRepository.saveAndFlush(existing);
                     }
-                    if (cleanSession != null && (existing.getMaphien() == null || existing.getMaphien().isBlank())) {
-                        existing.setMaphien(cleanSession);
-                    }
-                    return hoiThoaiRepository.saveAndFlush(existing);
+                    return existing;
                 }
             }
         }
         HoiThoaiChatbot created = new HoiThoaiChatbot();
         created.setManguoidung(caller != null ? caller.getManguoidung() : null);
-        created.setMaphien(cleanSession);
-        created.setTenkhach(caller != null ? caller.getHoten() : null);
-        created.setLienhe(caller != null
-                ? (caller.getSodienthoai() != null && !caller.getSodienthoai().isBlank()
-                ? caller.getSodienthoai() : caller.getEmail())
-                : null);
+        created.setMaphien(caller == null ? cleanSession : null);
         created.setTrangthai("AI_DANG_XU_LY");
         return hoiThoaiRepository.saveAndFlush(created);
     }
@@ -223,7 +217,8 @@ public class ChatbotTuVanService {
         String cleanSession = normalizeSessionId(chatSessionId);
         if (!canAccessConversation(callerOpt.orElse(null), cleanSession, conv)) {
             if (callerOpt.isEmpty()) {
-                throw NghiepVuException.unauthorized("Bạn cần đăng nhập hoặc sử dụng đúng phiên trình duyệt đã tạo hội thoại này.");
+                throw NghiepVuException
+                        .unauthorized("Bạn cần đăng nhập hoặc sử dụng đúng phiên trình duyệt đã tạo hội thoại này.");
             }
             throw NghiepVuException.forbidden("Bạn không có quyền truy cập hội thoại của khách hàng khác.");
         }
@@ -237,42 +232,64 @@ public class ChatbotTuVanService {
                 && Objects.equals(conv.getManguoidung(), caller.getManguoidung())) {
             return true;
         }
-        if (conv.getManguoidung() == null && cleanSession != null && !cleanSession.isBlank()
-                && conv.getMaphien() != null && conv.getMaphien().equals(cleanSession)) {
-            return true;
-        }
-        // Trường hợp khách vừa đăng nhập trong cùng phiên chat trước đó của chính trình duyệt này
-        return conv.getManguoidung() == null && caller != null
-                && cleanSession != null && !cleanSession.isBlank()
+        return conv.getManguoidung() == null && cleanSession != null && !cleanSession.isBlank()
                 && cleanSession.equals(conv.getMaphien());
     }
 
     public String normalizeSessionId(String rawSession) {
-        if (rawSession == null || rawSession.isBlank()) return null;
+        if (rawSession == null || rawSession.isBlank())
+            return null;
         String clean = rawSession.trim();
         return clean.length() > 80 ? clean.substring(0, 80) : clean;
     }
 
-    private SanPham resolveActiveProduct(String maMau, String maSku) {
-        if (maMau != null && !maMau.isBlank()) {
-            Optional<SanPham> sp = sanPhamRepository.findByMamau(maMau);
-            if (sp.isPresent()) return sp.get();
+    record ProductContext(SanPham product, BienTheSanPham variant) {
+        void addCodes(Map<String, Object> response) {
+            response.put("mamau", product == null ? null : product.getMamau());
+            response.put("masku", variant == null ? null : variant.getMasku());
         }
-        if (maSku != null && !maSku.isBlank()) {
-            return bienTheRepository.findByMaskuIgnoreCase(maSku).map(BienTheSanPham::getSanpham).orElse(null);
-        }
-        return null;
     }
 
-    private BienTheSanPham resolveActiveVariant(String maSku) {
-        if (maSku == null || maSku.isBlank()) return null;
-        return bienTheRepository.findByMaskuIgnoreCase(maSku).orElse(null);
+    ProductContext readProductContext(HoiThoaiChatbot conversation) {
+        if (conversation.getMasku() != null) {
+            var variant = bienTheRepository.findByMaskuIgnoreCase(conversation.getMasku());
+            if (variant.isPresent()) return new ProductContext(variant.get().getSanpham(), variant.get());
+        }
+        SanPham product = conversation.getMamau() == null ? null
+                : sanPhamRepository.findByMamau(conversation.getMamau()).orElse(null);
+        return new ProductContext(product, null);
+    }
+
+    ProductContext applyProductContext(HoiThoaiChatbot conversation, String model, String sku) {
+        String modelCode = Objects.toString(model, "").trim().toUpperCase(Locale.ROOT);
+        String skuCode = Objects.toString(sku, "").trim();
+        if (!skuCode.isEmpty()) {
+            BienTheSanPham variant = bienTheRepository.findByMaskuIgnoreCase(skuCode)
+                    .orElseThrow(() -> NghiepVuException.badRequest("Mã SKU không tồn tại."));
+            SanPham product = variant.getSanpham();
+            if (product == null || (!modelCode.isEmpty() && !modelCode.equalsIgnoreCase(product.getMamau()))) {
+                throw NghiepVuException.badRequest("Mã SKU không thuộc mẫu sản phẩm đã chọn.");
+            }
+            conversation.setMamau(null);
+            conversation.setMasku(variant.getMasku());
+            return new ProductContext(product, variant);
+        }
+        if (!modelCode.isEmpty()) {
+            SanPham product = sanPhamRepository.findByMamau(modelCode)
+                    .orElseThrow(() -> NghiepVuException.badRequest("Mã mẫu sản phẩm không tồn tại."));
+            conversation.setMasku(null);
+            conversation.setMamau(product.getMamau());
+            return new ProductContext(product, null);
+        }
+        return readProductContext(conversation);
     }
 
     private Long parseOptionalLong(Object val) {
-        if (val == null) return null;
+        if (val == null)
+            return null;
         String s = val.toString().trim();
-        if (s.isEmpty() || "null".equalsIgnoreCase(s)) return null;
+        if (s.isEmpty() || "null".equalsIgnoreCase(s))
+            return null;
         return Long.parseLong(s);
     }
 }
