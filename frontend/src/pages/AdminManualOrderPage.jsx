@@ -477,7 +477,7 @@ export default function AdminManualOrderPage() {
               </p>
             ) : activeProducts.length === 0 ? (
               <p style={{ margin: 0, color: 'var(--color-primary)', fontSize: '14px' }}>
-                Không có dữ liệu sản phẩm từ Backend. Vui lòng kiểm tra kết nối API sản phẩm.
+                Chưa có sản phẩm để thêm vào đơn.
               </p>
             ) : (
               <div className="manual-sku-picker">
